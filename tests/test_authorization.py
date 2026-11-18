@@ -1,7 +1,7 @@
-"""test_authorization.py — Tests สำหรับ 401/403/IDOR"""
+"""Authorization tests for 401, 403, and IDOR checks."""
 import pytest
 
-# ⭐ Mark ทั้งไฟล์เป็น integration (ต้องการ DB จริง)
+# Mark the entire file as integration tests (requires a real database)
 pytestmark = pytest.mark.integration
 
 

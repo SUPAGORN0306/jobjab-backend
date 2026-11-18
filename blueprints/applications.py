@@ -1,5 +1,5 @@
 """
-blueprints/applications.py — Candidate application routes
+blueprints/applications.py: Candidate application routes
 
 Routes:
 - GET /api/applications

@@ -1,5 +1,5 @@
 """
-blueprints/employer_profile.py — Employer profile
+blueprints/employer_profile.py: Employer profile
 
 Routes:
 - GET /api/employer/profile

@@ -1,9 +1,9 @@
 """
-utils/files.py — File upload helpers
+utils/files.py: File upload helpers
 
 Functions:
-- allowed_file: ตรวจ extension รูปภาพ
-- allowed_resume_file: ตรวจ extension resume (PDF)
+- allowed_file: validate image file extension
+- allowed_resume_file: validate resume file extension (PDF)
 """
 
 ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif', 'webp'}

@@ -1,5 +1,5 @@
 """
-blueprints/favorites.py — Favorite jobs routes
+blueprints/favorites.py: Favorite jobs routes
 
 Routes:
 - GET /api/favorites
@@ -11,7 +11,7 @@ from flask import Blueprint, request, g
 from core.extensions import db, cache
 from core.security import require_auth
 from core.logging_config import get_logger
-from services.match_score import load_user_data, calculate_match_score_v2
+from services.match_score import load_user_data_combined, calculate_match_score_v2
 from services.serializers import serialize_row
 
 bp = Blueprint("favorites", __name__, url_prefix="/api")
@@ -41,7 +41,7 @@ def get_favorites():
         )
         rows = result.mappings().all()
 
-        user_data = load_user_data(user_id, db.session)
+        user_data = load_user_data_combined(user_id, db.session)
 
         favorites = []
         for row in rows:

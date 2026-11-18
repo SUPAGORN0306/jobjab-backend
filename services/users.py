@@ -1,5 +1,5 @@
 """
-services/users.py — User helpers
+services/users.py: User helpers
 
 Functions:
 - normalize_phone: normalize phone to +<digits>

@@ -1,295 +1,239 @@
 # JOBJAB Backend — Job Matching API
 
-Flask REST API powering the JOBJAB job matching platform. Handles authentication, job listings, applications, file uploads, and the algorithmic match scoring system.
+Flask REST API powering the JOBJAB job matching platform. Handles authentication, job listings, applications, employer analytics, file uploads, and the v2 match scoring system.
 
-## Live API
+## Live Services
 
-- **Base URL:** https://jobjab-api.onrender.com
-- **Health Check:** https://jobjab-api.onrender.com/
+- **Backend API:** https://jobjab-api.onrender.com
+- **Frontend App:** https://jobjab-one.vercel.app
 
 ## Overview
 
-This is the backend service for JOBJAB, a job matching platform connecting job seekers with employers in the technology industry. The API provides endpoints for user authentication, profile management, job listings, application tracking, and file uploads.
+This is the backend service for **JOBJAB**, a two-sided job matching platform connecting **Candidates** (job seekers) and **Employers** (recruiters/companies).
 
-The core feature is a match scoring algorithm that evaluates candidate-job fit based on skills, experience, and industry alignment. Each job listing can be scored against a candidate's profile to provide personalized recommendations.
+The API uses a modular Flask Blueprint architecture (`blueprints/`, `core/`, `services/`, `utils/`), PostgreSQL hosted on Supabase, Supabase Storage for media/documents, and `httpOnly` cookie-based JWT authentication.
 
 ## Features
 
-### Authentication
-
-- User registration with role selection (candidate or employer)
-- Login with bcrypt password verification
-- Multi-role support for users who are both job seekers and employers
-- Session identification via user ID returned on login
+### Authentication & Security
+- User registration and login with `bcrypt` password hashing
+- Dual-role support (`candidate` / `employer`) with `/api/auth/switch-role`
+- JWT authentication stored in `httpOnly` cookies (`access_token`, `refresh_token`)
+- Token refresh and logout with token blocklist (`core/token_blocklist.py`)
+- JWT CSRF protection (`X-CSRF-Token`) and rate limiting via `Flask-Limiter`
+- Type-safe environment validation on startup via `pydantic-settings` (`core/config.py`)
+- Structured logging via `structlog` (`core/logging_config.py`)
 
 ### Job Management
+- Public job listing retrieval (`GET /api/jobs`) with optional personalized match scores and caching (`SimpleCache`)
+- Detailed job endpoint (`GET /api/jobs/<id>`) with automatic stat fallback (`services/job_fill_stats.py`)
+- Employer endpoints for creating, updating, toggling status, and deleting job postings
+- Application count and `expires_at` support
 
-- Public job listing retrieval with optional personalized match scores
-- Detailed job information including responsibilities, requirements, and company data
-- Employer-specific endpoints for creating and managing job postings
-- Application count tracking per job
+### Match Score v2 Algorithm (`services/match_score.py`)
+Evaluates candidate-job fit using fixed weights and pre-normalized batch scoring:
 
-### Application Workflow
+$$\text{Overall Score} = (\text{Skills Match} \times 0.50) + (\text{Experience Match} \times 0.30) + (\text{Industry Match} \times 0.20)$$
 
-- Application submission with full candidate snapshot (skills, experience, education)
-- Application status workflow (applied, reviewing, interview, rejected)
-- Applicant viewing for employers with resume access
-- Duplicate application prevention
+- **Skills Match (50%):** Normalizes skills via `SKILL_ALIASES` (e.g., `js` → `javascript`, `k8s` → `kubernetes`) and expands parent/child relationships via `SKILL_HIERARCHY`.
+- **Experience Match (30%):** Sums `end_date - start_date` across `user_experience` rows and compares against job level (`entry`: 0 yrs, `mid`: 2 yrs, `senior`: 5 yrs).
+- **Industry Match (20%):** Exact match (100), related industry via `INDUSTRY_RELATED_V2` (75), neutral when missing (50), different industry (40), plus location bonus handling.
 
-### Profile Management
+### Application Workflow & Employer Analytics
+- Candidate application submission with full profile snapshot (skills, experience, education)
+- Application status tracking (`interview_date`, `status_changed_at`)
+- Employer applicant detail view, status updates, and cross-job applicant listing
+- Employer analytics dashboard data, widget summaries, and CSV export
 
-- Full profile retrieval including related skills, experience, and education
-- Profile updates with transactional consistency
-- Resume upload to Cloudinary with automatic cleanup of previous files
-- Profile image upload with automatic resizing and format optimization
-
-### Favorites
-
-- Save and unsave jobs
-- Retrieve user's saved jobs
+### File Storage (Supabase Storage)
+- Uploads handled via Supabase Storage REST API (`services/supabase.py`)
+- Three buckets: `avatars`, `resumes`, and `company-logos`
+- Max upload size: **5 MB** (`MAX_CONTENT_LENGTH`)
+- Automatic cleanup of previous files on replacement/deletion
 
 ## Technology Stack
 
-### Core
+- **Core:** Python 3.12+, Flask 3.0.0, Gunicorn 26.2.0
+- **Config & Validation:** Pydantic 2.13, `pydantic-settings` 2.4
+- **Database:** PostgreSQL (Supabase), SQLAlchemy 2.0.52 (with `text()` raw SQL), Flask-Migrate / Alembic, `psycopg2-binary`
+- **Auth & Security:** Flask-JWT-Extended 4.6, `bcrypt` 5.0, Flask-Limiter 3.7, Flask-Cors 4.0, Bleach 6.1
+- **Storage & HTTP:** Supabase Storage REST API via `requests`
+- **Caching & Monitoring:** Flask-Caching (`SimpleCache`), Redis (optional rate limit / blocklist), `structlog`
 
-- Python 3.12
-- Flask 3.0
-- Gunicorn WSGI server for production
+## Project Structure
 
-### Database
+```text
+backend/
+├── app.py                     # Flask app entry point, extensions, CORS, error handlers
+├── core/                      # Config, extensions, auth/JWT/cookie/CSRF/security helpers
+│   ├── auth_utils.py
+│   ├── config.py
+│   ├── cookies.py
+│   ├── extensions.py
+│   ├── logging_config.py
+│   ├── security.py
+│   └── token_blocklist.py
+├── blueprints/                # Modular route blueprints (12 registered in app.py)
+│   ├── auth.py
+│   ├── jobs.py
+│   ├── profile.py
+│   ├── skills.py
+│   ├── applications.py
+│   ├── favorites.py
+│   ├── employer_jobs.py
+│   ├── employer_applications.py
+│   ├── employer_analytics.py
+│   ├── employer_profile.py
+│   ├── uploads.py
+│   └── match.py
+├── services/                  # Business logic & external integrations
+│   ├── match_score.py
+│   ├── job_fill_stats.py
+│   ├── serializers.py
+│   ├── supabase.py
+│   └── users.py
+├── utils/
+│   └── files.py
+├── tests/                     # Pytest suite (unit & integration)
+├── scripts/
+│   ├── generate_secrets.sh
+│   └── heal_job_data.py       # Data healing CLI (python -m scripts.heal_job_data [--fix])
+├── pytest.ini
+├── requirements.txt
+└── .env.example
+```
 
-- PostgreSQL 15 hosted on Neon (serverless)
-- SQLAlchemy ORM for session management
-- Raw SQL with parameterized queries for complex queries
-- Connection pooling with pool_pre_ping and pool_recycle for serverless reliability
+## API Reference
 
-### File Storage
+### Authentication (`/api/auth`)
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `POST` | `/api/auth/register` | Register a new user account |
+| `POST` | `/api/auth/login` | Authenticate user and set `httpOnly` JWT cookies |
+| `POST` | `/api/auth/refresh` | Refresh access token |
+| `POST` | `/api/auth/logout` | Clear auth cookies and revoke token |
+| `GET` | `/api/auth/me` | Get current authenticated user info |
+| `POST` | `/api/auth/switch-role` | Switch active role (`candidate` / `employer`) |
 
-- Cloudinary SDK for resume and image storage
-- Automatic image transformation (resize to 500x500, quality auto, format auto)
-- Resource type raw for resumes (PDF, DOC, DOCX)
-- Automatic deletion of previous files when new ones are uploaded
+### Jobs & Match (`/api`)
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `GET` | `/api/jobs` | List jobs with optional personalized match scores |
+| `GET` | `/api/jobs/<id>` | Retrieve detailed job information |
+| `GET` | `/api/match-score/<job_id>` | Calculate standalone match score for a job |
+| `GET` | `/api/skills` | Retrieve available skills for autocomplete |
+| `GET` | `/api/_debug/cache` | Cache inspection endpoint |
 
-### Security
+### Profile, Favorites & Uploads (`/api`)
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `GET` | `/api/profile/<user_id>` | Retrieve basic profile information |
+| `GET` | `/api/profile/<user_id>/full` | Retrieve complete profile (skills, experience, education) |
+| `PUT` | `/api/profile/<user_id>` | Update user profile |
+| `GET` | `/api/favorites` | Retrieve user's saved jobs |
+| `POST` | `/api/favorites/toggle` | Save or unsave a job |
+| `POST` | `/api/upload/resume` | Upload resume (PDF) to Supabase `resumes` bucket |
+| `DELETE` | `/api/resume/<user_id>` | Delete existing resume |
+| `POST` | `/api/upload/avatar` | Upload avatar to Supabase `avatars` bucket |
+| `POST` | `/api/upload/company-logo` | Upload company logo to Supabase `company-logos` bucket |
 
-- bcrypt password hashing with 12 rounds
-- CORS restricted to specific allowed origins
-- Parameterized SQL queries throughout
+### Applications (`/api`)
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `GET` | `/api/applications` | List applications |
+| `GET` | `/api/applications/user/<user_id>` | List applications submitted by a user |
+| `GET` | `/api/applications/<application_id>/detail` | Get detailed application information |
+| `POST` | `/api/applications` | Submit a new job application |
 
-### Infrastructure
-
-- Render for hosting with automatic deployments from GitHub
-- UptimeRobot for uptime monitoring (14-minute interval)
-- Neon for serverless PostgreSQL
-
-## Match Score Algorithm
-
-The match score combines three weighted criteria to evaluate candidate-job fit.
-
-Overall Score = (Skills Match x 0.50) + (Experience Match x 0.30) + (Industry Match x 0.20)
-
-### Skills Match (50% weight)
-
-Percentage of required job skills present in the candidate's profile. Uses case-insensitive substring matching, so "JavaScript" matches "JavaScript" or "JS".
-
-### Experience Match (30% weight)
-
-Compares total years of work experience to the job's required level.
-
-| Job Level | Required Years |
-|-----------|----------------|
-| Entry     | 0              |
-| Junior    | 0              |
-| Mid       | 2              |
-| Senior    | 5              |
-| Lead      | 7              |
-
-Scoring is proportional up to a maximum of 100 for candidates exceeding the requirement.
-
-### Industry Match (20% weight)
-
-- Exact match: 100 points
-- Related industry: 75 points
-- Different industry: 40 points
-- Missing data: 50 points (neutral)
-
-Related industry mappings are predefined in the codebase (e.g., tech to e-commerce, finance to tech).
+### Employer (`/api/employer`)
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `GET` | `/api/employer/jobs` | List jobs posted by the authenticated employer |
+| `POST` | `/api/employer/jobs` | Create a new job posting |
+| `PUT` | `/api/employer/jobs/<job_id>` | Update an existing job posting |
+| `DELETE` | `/api/employer/jobs/<job_id>` | Delete a job posting |
+| `PATCH` | `/api/employer/jobs/<job_id>/status` | Update job posting status |
+| `GET` | `/api/employer/jobs/<job_id>/applications` | List applicants for a specific job |
+| `GET` | `/api/employer/applications/all` | List all applications across employer jobs |
+| `GET` | `/api/employer/applications/<application_id>/detail` | View full applicant details |
+| `PUT` | `/api/employer/applications/<application_id>/status` | Update application status |
+| `GET` | `/api/employer/profile` | Get employer profile |
+| `PUT` | `/api/employer/profile` | Update employer profile |
+| `GET` | `/api/employer/analytics` | Get employer analytics metrics |
+| `GET` | `/api/employer/analytics/widgets` | Get dashboard widget metrics |
+| `GET` | `/api/employer/analytics/export` | Export analytics data |
 
 ## Getting Started
 
 ### Prerequisites
-
-- Python 3.12 or higher
-- PostgreSQL database (local or Neon account)
-- Cloudinary account (free tier sufficient)
+- Python 3.12+
+- Supabase project (PostgreSQL database + Storage buckets: `avatars`, `resumes`, `company-logos`)
 
 ### Installation
 
-Clone the repository and create a virtual environment:
+```bash
+git clone https://github.com/SUPAGORN0306/jobjab-backend.git
+cd jobjab-backend
+python -m venv venv
 
-    git clone https://github.com/SUPAGORN0306/jobjab-backend.git
-    cd jobjab-backend
-    python -m venv venv
+# Linux / macOS
+source venv/bin/activate
 
-Activate the virtual environment:
+# Windows
+venv\Scripts\activate
 
-    # Linux / macOS
-    source venv/bin/activate
-
-    # Windows
-    venv\Scripts\activate
-
-Install dependencies:
-
-    pip install -r requirements.txt
+pip install -r requirements.txt
+```
 
 ### Configuration
 
-Create a .env file in the project root:
+Copy `.env.example` to `.env` and fill in your values (you can use `./scripts/generate_secrets.sh` to generate secrets):
 
-    DATABASE_URL=postgresql://user:password@host:5432/database
-    CLOUDINARY_CLOUD_NAME=your_cloud_name
-    CLOUDINARY_API_KEY=your_api_key
-    CLOUDINARY_API_SECRET=your_api_secret
+```env
+ENV=development
+FLASK_APP=app.py
+FLASK_DEBUG=1
+PORT=5000
+
+DATABASE_URL=postgresql://...
+SUPABASE_URL=https://your-project.supabase.co
+SUPABASE_SERVICE_KEY=your_service_role_key
+
+JWT_SECRET_KEY=your_32_plus_char_secret_key
+JWT_ACCESS_TOKEN_EXPIRES_MINUTES=15
+JWT_REFRESH_TOKEN_EXPIRES_DAYS=7
+CSRF_TOKEN_EXPIRES_HOURS=24
+
+REDIS_URL=memory://
+CORS_ORIGINS=http://localhost:5173,https://jobjab-one.vercel.app
+COOKIE_DOMAIN=
+COOKIE_SECURE=0
+RATELIMIT_ENABLED=1
+LOG_LEVEL=INFO
+LOG_FORMAT=console
+```
 
 ### Running the Server
 
-Start the development server:
+```bash
+# Development
+python app.py
 
-    python app.py
+# Production (WSGI)
+gunicorn app:app
+```
 
-The API will be available at http://localhost:5000.
+The API runs on `http://localhost:5000` by default.
 
-For production-like execution:
+### Running Tests
 
-    gunicorn app:app
-
-## Production Deployment
-
-Pushing to the main branch triggers automatic deployment on Render.
-
-Environment variables must be configured in the Render dashboard:
-
-| Variable              | Description                  |
-|-----------------------|------------------------------|
-| DATABASE_URL          | PostgreSQL connection string |
-| CLOUDINARY_CLOUD_NAME | Cloudinary cloud name        |
-| CLOUDINARY_API_KEY    | Cloudinary API key           |
-| CLOUDINARY_API_SECRET | Cloudinary API secret        |
-| PYTHON_VERSION        | Python version (3.12.3)      |
-
-## API Reference
-
-### Authentication
-
-| Method | Endpoint           | Description                                 |
-|--------|--------------------|---------------------------------------------|
-| POST   | /api/auth/register | Create a new user account                   |
-| POST   | /api/auth/login    | Authenticate existing user                  |
-
-### Jobs
-
-| Method | Endpoint                 | Description                              |
-|--------|--------------------------|------------------------------------------|
-| GET    | /api/jobs                | List all jobs with optional match scores |
-| GET    | /api/jobs/:id            | Retrieve detailed job information        |
-| GET    | /api/match-score/:job_id | Get standalone match score calculation   |
-
-### Profile
-
-| Method | Endpoint              | Description                                                      |
-|--------|-----------------------|------------------------------------------------------------------|
-| GET    | /api/profile/:id      | Retrieve basic profile information                               |
-| GET    | /api/profile/:id/full | Retrieve complete profile with skills, experience, and education |
-| PUT    | /api/profile/:id      | Update profile information                                       |
-| POST   | /api/upload/resume    | Upload resume file to Cloudinary                                 |
-| DELETE | /api/resume/:id       | Delete existing resume                                           |
-| POST   | /api/upload/avatar    | Upload profile image to Cloudinary                               |
-
-### Applications
-
-| Method | Endpoint                              | Description                                  |
-|--------|---------------------------------------|----------------------------------------------|
-| POST   | /api/applications                     | Submit job application                       |
-| GET    | /api/applications/user/:id            | Retrieve applications submitted by a user    |
-| GET    | /api/applications/:id/detail          | Get detailed application information         |
-| GET    | /api/employer/jobs/:id/applications   | Retrieve all applications for a specific job |
-| PUT    | /api/employer/applications/:id/status | Update application status                    |
-
-### Employer
-
-| Method | Endpoint           | Description                                        |
-|--------|--------------------|----------------------------------------------------|
-| GET    | /api/employer/jobs | Retrieve jobs posted by the authenticated employer |
-| POST   | /api/employer/jobs | Create a new job posting                           |
-
-### Utilities
-
-| Method | Endpoint              | Description                                |
-|--------|-----------------------|--------------------------------------------|
-| GET    | /api/skills           | Retrieve available skills for autocomplete |
-| GET    | /api/favorites        | Retrieve user's favorite jobs              |
-| POST   | /api/favorites/toggle | Add or remove a job from favorites         |
-
-### Debug (Development Only)
-
-| Method | Endpoint           | Description                |
-|--------|--------------------|----------------------------|
-| GET    | /api/check-columns | Inspect database schema    |
-| GET    | /debug/routes      | List all registered routes |
-
-## Technical Highlights
-
-### N+1 Query Elimination
-
-The initial match score implementation queried the database once per job per criterion, resulting in over 200 queries for a page displaying 50 jobs. The optimized implementation loads the user's profile data (skills, experience, industry) once per request and reuses it across all job calculations. Total queries per request: 5.
-
-### Serverless Database Reliability
-
-Neon PostgreSQL closes idle connections after periods of inactivity, which caused intermittent SSL connection errors. The fix uses SQLAlchemy's pool_pre_ping setting to validate connections before use, combined with pool_recycle=300 to proactively recycle connections every 5 minutes. The application now recovers gracefully without user-visible failures.
-
-### File Storage
-
-All uploaded files are stored on Cloudinary rather than the local filesystem. This is essential for Render's free tier, which uses ephemeral storage — any files written to disk are lost on each deployment. Cloudinary integration also provides automatic image optimization and transformation capabilities.
-
-Previous files are automatically deleted when new ones are uploaded, preventing orphaned files and reducing storage usage.
-
-### Security
-
-- Passwords are hashed with bcrypt using a cost factor of 12
-- CORS is restricted to specific origins: localhost for development, and production Vercel domains for deployment
-- All database access uses parameterized SQL queries to prevent injection
-- No secrets are committed to version control; all sensitive configuration is provided via environment variables
-
-### Availability
-
-UptimeRobot pings the API every 14 minutes to prevent Render's free-tier cold starts. Without this, the service would sleep after 15 minutes of inactivity, causing 30-60 second delays on the first request.
-
-## Project Structure
-
-    jobjab-backend/
-    ├── app.py                     # Main Flask application with all routes
-    ├── requirements.txt           # Python dependencies
-    ├── .env                       # Environment variables (not committed)
-    └── .env.example               # Template for environment variables
-
-## Environment Variables
-
-| Variable              | Description                  |
-|-----------------------|------------------------------|
-| DATABASE_URL          | PostgreSQL connection string | 
-| CLOUDINARY_CLOUD_NAME | Cloudinary cloud name        | 
-| CLOUDINARY_API_KEY    | Cloudinary API key           | 
-| CLOUDINARY_API_SECRET | Cloudinary API secret        | 
-| PYTHON_VERSION        | Python version for Render    | 3.12.3 
+```bash
+pytest
+```
 
 ## Author
 
-Supagorn
-
-- GitHub: @SUPAGORN0306
-- Frontend Repository: jobjab
-- Backend Repository: jobjab-backend
+Supagorn — [@SUPAGORN0306](https://github.com/SUPAGORN0306)
 
 ## License
 

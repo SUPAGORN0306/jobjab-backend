@@ -1,15 +1,13 @@
 """
-test_auth_utils.py — Pure unit tests สำหรับ auth_utils.py
-Layer 1: ต้องการ Flask app context (สำหรับ JWT)
+Unit tests for auth_utils.py.
+Requires a Flask app context for JWT operations.
 """
 import time
 
 import pytest
 
 
-# ============================================================
-# CSRF TOKEN
-# ============================================================
+# CSRF token tests
 
 class TestCsrfToken:
 
@@ -22,19 +20,17 @@ class TestCsrfToken:
     def test_generate_csrf_token_unique(self):
         from core.auth_utils import generate_csrf_token
         tokens = {generate_csrf_token() for _ in range(50)}
-        assert len(tokens) == 50  # ไม่ซ้ำ
+        assert len(tokens) == 50  # All generated tokens must be unique
 
     def test_generate_csrf_token_urlsafe(self):
-        """URL-safe: มีแค่ A-Za-z0-9-_ เท่านั้น"""
+        """Token must be URL-safe and contain only A-Za-z0-9-_ characters."""
         from core.auth_utils import generate_csrf_token
         token = generate_csrf_token()
         allowed = set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
         assert set(token).issubset(allowed)
 
 
-# ============================================================
-# TOKEN CREATION (ต้องมี app context)
-# ============================================================
+# Token creation tests (requires app context)
 
 class TestTokenCreation:
 
@@ -53,7 +49,7 @@ class TestTokenCreation:
         with app.app_context():
             result = create_tokens_for_user(user_id=1, role="candidate")
         assert isinstance(result["access_token"], str)
-        assert result["access_token"].count(".") == 2  # JWT = 3 ส่วน
+        assert result["access_token"].count(".") == 2  # Standard JWT has 3 parts
 
     def test_refresh_token_is_string(self, app):
         from core.auth_utils import create_tokens_for_user
@@ -72,19 +68,17 @@ class TestTokenCreation:
         assert result["expires_in"] == expected
 
     def test_tokens_unique_per_call(self, app):
-        """เรียก 2 ครั้ง → ได้ token ต่างกัน (เพราะ jti ไม่ซ้ำ)"""
+        """Calling twice produces distinct tokens due to unique JTI claims."""
         from core.auth_utils import create_tokens_for_user
         with app.app_context():
             r1 = create_tokens_for_user(user_id=1, role="candidate")
-            time.sleep(1.1)  # รอ iat เปลี่ยน
+            time.sleep(1.1)  # Wait for iat timestamp to change
             r2 = create_tokens_for_user(user_id=1, role="candidate")
         assert r1["access_token"] != r2["access_token"]
         assert r1["refresh_token"] != r2["refresh_token"]
 
 
-# ============================================================
-# TOKEN DECODE
-# ============================================================
+# Token decode tests
 
 class TestTokenDecode:
 
@@ -118,9 +112,7 @@ class TestTokenDecode:
         assert decode_token_payload("") is None
 
 
-# ============================================================
-# TOKEN INSPECT HELPERS
-# ============================================================
+# Token inspection helper tests
 
 class TestTokenHelpers:
 
@@ -130,7 +122,7 @@ class TestTokenHelpers:
             tokens = create_tokens_for_user(user_id=1, role="candidate")
             ttl = get_token_ttl_seconds(tokens["access_token"])
 
-        # access token อายุ 15 นาที → TTL ควรอยู่ระหว่าง 800-900
+        # Access token expires in 15 minutes, so TTL should be between 800 and 900 seconds
         assert 800 < ttl <= 900
 
     def test_get_ttl_seconds_refresh_token(self, app):
@@ -139,7 +131,7 @@ class TestTokenHelpers:
             tokens = create_tokens_for_user(user_id=1, role="candidate")
             ttl = get_token_ttl_seconds(tokens["refresh_token"])
 
-        # refresh token อายุ 7 วัน = 604800 วิ
+        # Refresh token expires in 7 days (604800 seconds)
         assert 604700 < ttl <= 604800
 
     def test_get_ttl_seconds_invalid_token(self):
@@ -179,13 +171,13 @@ class TestTokenHelpers:
 class TestTtlEdgeCases:
 
     def test_get_ttl_invalid_token(self):
-        """Token invalid → 0"""
+        """Invalid token returns 0."""
         from core.auth_utils import get_token_ttl_seconds
         assert get_token_ttl_seconds("not.a.token") == 0
         assert get_token_ttl_seconds("") == 0
 
     def test_get_ttl_missing_exp(self):
-        """Token valid แต่ payload ไม่มี exp → 0"""
+        """Valid token without an exp claim returns 0."""
         from unittest.mock import patch
         from core.auth_utils import get_token_ttl_seconds
 

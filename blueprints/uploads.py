@@ -1,11 +1,11 @@
 """
-blueprints/uploads.py — File upload routes (Supabase Storage)
+blueprints/uploads.py: File upload routes (Supabase Storage)
 
 Routes:
 - POST   /api/upload/resume
 - DELETE /api/resume/<int:user_id>
 - POST   /api/upload/avatar
-- POST   /api/upload/company-logo   (Note: does NOT update DB — returns URL only)
+- POST   /api/upload/company-logo   (Note: does NOT update DB; returns URL only)
 """
 import uuid
 
@@ -256,7 +256,7 @@ def upload_company_logo():
     Upload Company Logo → Supabase Storage.
 
     Note: does NOT update DB here.
-    Returns URL only — frontend calls PUT /api/employer/profile to save.
+    Returns URL only; the frontend calls PUT /api/employer/profile to save.
     (Old file deletion happens in PUT /profile.)
     """
     try:

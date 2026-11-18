@@ -1,6 +1,6 @@
 """
-test_security.py — Pure unit tests สำหรับ security.py
-Layer 1: ไม่ใช้ DB
+Unit tests for security.py.
+Pure unit tests without database access.
 """
 import pytest
 
@@ -22,85 +22,82 @@ from core.security import (
 )
 
 
-# ============================================================
-# PASSWORD HASHING
-# ============================================================
+# Password hashing tests
 
 class TestPasswordHashing:
 
     def test_bcrypt_default_rounds_is_12(self):
-        """Verify ว่า default BCRYPT_ROUNDS = 12 (production value)"""
-        # หมายเหตุ: conftest monkeypatch BCRYPT_ROUNDS=4
-        # → ต้อง reload module เพื่อดูค่าจริง
+        """Verify that default BCRYPT_ROUNDS is 12 (production value)."""
+        # Note: conftest monkeypatches BCRYPT_ROUNDS=4, so reload the module to inspect the default.
         import importlib
         import core.security as sec_mod
         importlib.reload(sec_mod)
         assert sec_mod.BCRYPT_ROUNDS == 12
-        # reload กลับ (ให้ monkeypatch ทำงานต่อ)
+        # Reload again so monkeypatch behavior continues for other tests.
         importlib.reload(sec_mod)
 
     def test_hash_password_returns_bcrypt_format(self):
-        """Hash ต้องเริ่มด้วย $2b$ (bcrypt format)"""
+        """Hash must start with $2b$ (bcrypt format)."""
         h = hash_password("TestPass123")
         assert h.startswith("$2b$")
         assert len(h) == 60
 
     def test_hash_password_produces_unique_hashes(self):
-        """Hash เดียวกัน 2 ครั้ง → ได้ค่าต่างกัน (salt)"""
+        """Hashing the same password twice yields different hashes due to random salts."""
         h1 = hash_password("TestPass123")
         h2 = hash_password("TestPass123")
         assert h1 != h2
 
     def test_hash_password_short_raises(self):
-        """Password < 8 ตัว → raise ValueError"""
-        with pytest.raises(ValueError, match="8 ตัวอักษร"):
+        """Password shorter than 8 characters raises ValueError."""
+        with pytest.raises(ValueError, match="at least 8 characters"):
             hash_password("short")
 
     def test_hash_password_empty_raises(self):
-        """Password ว่าง → raise"""
+        """Empty password raises ValueError."""
         with pytest.raises(ValueError):
             hash_password("")
 
     def test_hash_password_8_chars_ok(self):
-        """Password 8 ตัวพอดี → OK"""
+        """Password of exactly 8 characters succeeds."""
         h = hash_password("Pass1234")
         assert h.startswith("$2b$")
 
     def test_verify_password_correct(self):
-        """Password ถูก → True"""
+        """Correct password returns True."""
         h = hash_password("TestPass123")
         assert verify_password("TestPass123", h) is True
 
     def test_verify_password_wrong(self):
-        """Password ผิด → False"""
+        """Incorrect password returns False."""
         h = hash_password("TestPass123")
         assert verify_password("WrongPass456", h) is False
 
     def test_verify_password_empty_plain(self):
-        """plain ว่าง → False"""
+        """Empty plaintext password returns False."""
         h = hash_password("TestPass123")
         assert verify_password("", h) is False
 
     def test_verify_password_empty_hash(self):
-        """hash ว่าง → False"""
+        """Empty hash returns False."""
         assert verify_password("TestPass123", "") is False
 
     def test_verify_password_invalid_hash_format(self):
-        """hash format ผิด → False (ไม่ raise)"""
+        """Malformed hash format returns False without raising."""
         assert verify_password("TestPass123", "not_a_hash") is False
 
     def test_needs_rehash_returns_false_for_cost_12(self):
-        """hash cost 12 (มาตรฐาน) → ไม่ต้อง rehash"""
-        # สร้าง hash ที่ cost=12 (ใช้ bcrypt ตรงๆ)
+        """Hash with standard cost 12 does not need rehashing."""
+        # Generate a cost-12 hash directly using bcrypt
         import bcrypt
         salt = bcrypt.gensalt(rounds=12)
         h = bcrypt.hashpw(b"TestPass123", salt).decode()
         assert needs_rehash(h) is False
 
     def test_needs_rehash_returns_true_for_cost_10(self, monkeypatch):
-        """hash cost 10 (เก่า) → ต้อง rehash"""
+        """Outdated cost-10 hash requires rehashing."""
         import core.security as sec_mod
-        # override monkeypatch: ใช้ 12 จริงเพื่อทดสอบ rehash
+        # Override monkeypatch to use production cost 12 for rehash testing
         monkeypatch.setattr(sec_mod, "BCRYPT_ROUNDS", 12)
 
         import bcrypt
@@ -109,12 +106,12 @@ class TestPasswordHashing:
         assert needs_rehash(h) is True
 
     def test_needs_rehash_invalid_format(self):
-        """hash format ผิด → True (ต้อง rehash)"""
+        """Invalid hash format returns True (requires rehash)."""
         assert needs_rehash("garbage") is True
         assert needs_rehash("") is True
 
     def test_rehash_if_needed_returns_new_hash_for_old(self, monkeypatch):
-        """hash เก่า → rehash คืน hash ใหม่"""
+        """Outdated hash is rehashed and returns a new hash."""
         import core.security as sec_mod
         monkeypatch.setattr(sec_mod, "BCRYPT_ROUNDS", 12)
 
@@ -127,16 +124,14 @@ class TestPasswordHashing:
         assert verify_password("TestPass123", new_hash) is True
 
     def test_rehash_if_needed_returns_none_for_current(self):
-        """hash ปัจจุบัน → ไม่ rehash คืน None"""
+        """Up-to-date hash does not need rehashing and returns None."""
         import bcrypt
         salt = bcrypt.gensalt(rounds=12)
         h = bcrypt.hashpw(b"TestPass123", salt).decode()
         assert rehash_if_needed("TestPass123", h) is None
 
 
-# ============================================================
-# EMAIL VALIDATION
-# ============================================================
+# Email validation tests
 
 class TestEmailValidation:
 
@@ -164,9 +159,7 @@ class TestEmailValidation:
         assert is_valid_email(email) is False
 
 
-# ============================================================
-# PASSWORD VALIDATION
-# ============================================================
+# Password validation tests
 
 class TestPasswordValidation:
 
@@ -176,12 +169,12 @@ class TestPasswordValidation:
         assert msg == ""
 
     @pytest.mark.parametrize("password,expected_msg", [
-        ("", "8 ตัวอักษร"),
-        (None, "8 ตัวอักษร"),
-        ("short1", "8 ตัวอักษร"),
-        ("a" * 129, "ยาวเกินไป"),
-        ("alllowercase", "ตัวเลข"),  # ไม่มีตัวเลข
-        ("12345678", "ตัวอักษร"),    # ไม่มีตัวอักษร
+        ("", "at least 8 characters"),
+        (None, "at least 8 characters"),
+        ("short1", "at least 8 characters"),
+        ("a" * 129, "too long"),
+        ("alllowercase", "at least one number"),  # Missing digit
+        ("12345678", "at least one letter"),      # Missing letter
     ])
     def test_invalid_passwords(self, password, expected_msg):
         ok, msg = is_valid_password(password)
@@ -189,23 +182,21 @@ class TestPasswordValidation:
         assert expected_msg in msg
 
     def test_password_boundary_128_chars(self):
-        """128 chars พอดี → OK"""
+        """Exactly 128 characters is accepted."""
         pwd = "A" + "a" * 126 + "1"
         assert len(pwd) == 128
         ok, _ = is_valid_password(pwd)
         assert ok is True
 
     def test_password_boundary_129_chars(self):
-        """129 chars → ไม่ผ่าน"""
+        """129 characters exceeds the limit and is rejected."""
         pwd = "A" + "a" * 127 + "1"
         assert len(pwd) == 129
         ok, _ = is_valid_password(pwd)
         assert ok is False
 
 
-# ============================================================
-# PHONE VALIDATION
-# ============================================================
+# Phone validation tests
 
 class TestPhoneValidation:
 
@@ -225,17 +216,15 @@ class TestPhoneValidation:
         None,
         "123",
         "abc",
-        "+1234567890123456",  # ยาวเกิน E.164
-        "08123456789012",     # ยาวเกิน TH
+        "+1234567890123456",  # Exceeds E.164 max length
+        "08123456789012",     # Exceeds Thai phone length
         "phone number",
     ])
     def test_invalid_phones(self, phone):
         assert is_valid_phone(phone) is False
 
 
-# ============================================================
-# SUPABASE URL VALIDATION
-# ============================================================
+# Supabase URL validation tests
 
 class TestSupabaseUrl:
 
@@ -249,9 +238,9 @@ class TestSupabaseUrl:
     @pytest.mark.parametrize("url", [
         "",
         None,
-        "http://xxx.supabase.co/storage/v1/object/public/x",  # http ไม่ใช่ https
-        "https://evil.com/storage/v1/object/public/x",       # domain ผิด
-        "https://xxx.supabase.co/other/path",                # path ผิด
+        "http://xxx.supabase.co/storage/v1/object/public/x",  # Uses HTTP instead of HTTPS
+        "https://evil.com/storage/v1/object/public/x",       # Invalid domain
+        "https://xxx.supabase.co/other/path",                # Invalid path
         "https://xxx.supabase.co.evil.com/storage/v1/object/public/x",  # fake
         "not a url",
     ])
@@ -259,9 +248,7 @@ class TestSupabaseUrl:
         assert is_supabase_url(url) is False
 
 
-# ============================================================
-# FILENAME SAFETY
-# ============================================================
+# Filename safety tests
 
 class TestFilenameSafety:
 
@@ -285,15 +272,13 @@ class TestFilenameSafety:
         "file\x00null.pdf",
         "file%2e%2e.pdf",
         "file%2f.pdf",
-        "a" * 256 + ".pdf",  # ยาวเกิน 255
+        "a" * 256 + ".pdf",  # Exceeds 255-character limit
     ])
     def test_unsafe_filenames(self, filename):
         assert is_safe_filename(filename) is False
 
 
-# ============================================================
-# FILE MAGIC BYTES
-# ============================================================
+# File magic bytes tests
 
 class TestFileMagic:
 
@@ -304,7 +289,7 @@ class TestFileMagic:
         assert detect_file_type(b"\x89PNG\r\n\x1a\n\x00\x00\x00\x00") == "png"
 
     def test_detect_jpg(self):
-        # JPEG magic: ff d8 ff — ต้องมี bytes ≥ 8
+        # JPEG magic bytes (ff d8 ff); requires at least 8 bytes
         assert detect_file_type(b"\xff\xd8\xff\xe0\x00\x10JFIF") == "jpg"
 
     def test_detect_gif87(self):
@@ -328,7 +313,7 @@ class TestFileMagic:
         assert validate_file_magic(b"%PDF-1.4\n\x00\x00\x00\x00", ["pdf"]) is True
 
     def test_validate_magic_pdf_wrong_type(self):
-        """Extension .pdf แต่เป็น PNG → False"""
+        """File with .pdf extension but PNG magic bytes returns False."""
         assert validate_file_magic(b"\x89PNG\r\n\x1a\n\x00\x00\x00\x00", ["pdf"]) is False
 
     def test_validate_magic_multiple_allowed(self):
@@ -337,9 +322,7 @@ class TestFileMagic:
         assert validate_file_magic(b"%PDF-1.4\n\x00\x00\x00\x00", ["png", "jpg"]) is False
 
 
-# ============================================================
-# SANITIZATION
-# ============================================================
+# Sanitization tests
 
 class TestSanitization:
 

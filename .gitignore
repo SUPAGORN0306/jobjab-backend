@@ -1,9 +1,10 @@
-# ---------- Environment ----------
+# Environment
 .env
 .env.*
 !.env.example
+.env.local
 
-# ---------- Python ----------
+# Python
 __pycache__/
 *.py[cod]
 *$py.class
@@ -14,65 +15,51 @@ env/
 ENV/
 .venv/
 *.egg-info/
-.pytest_cache/
-.coverage
-htmlcov/
 .mypy_cache/
 .ruff_cache/
 
-# ---------- Backup / Temp ----------
-backup*.sql
-*.dump
+# Testing and coverage
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Temporary files
 comment.txt
 uploads/
 tmp/
 *.log
 
-# ---------- IDE ----------
+# IDE
 .vscode/
 .idea/
 *.swp
 *.swo
 
-# ---------- OS ----------
+# OS
 .DS_Store
 Thumbs.db
 
-# ---------- Secrets (กันพลาด) ----------
+# Secrets
 *.pem
 *.key
 secrets/
 credentials.json
+cookies.txt
+*.cookie
 
-# ---------- Backups ----------
+# Backups
+backup*.sql
+*.dump
+backups/
 app.py.backup-*
 *.backup-*
-.env.test
-
-# Coverage
-.coverage
-coverage.xml
-htmlcov/
-.pytest_cache/
-
-# Test env
-.env.test
-
-# Backup files
-*.bak
 *.backup
-*.py.bak
+*.bak
 *.bak_*
-backups/
 
-# ---------- JobJab additions ----------
+# Local data and test files
 job_data.csv
 scripts/data/*.csv
 test_api.py
 test_api.http
-backup*.sql
-
-# Secrets / local test files
-cookies.txt
-*.cookie
-.env.local

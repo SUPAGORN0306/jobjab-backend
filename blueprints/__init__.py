@@ -1,4 +1,4 @@
-"""blueprints/__init__.py — Register all blueprints"""
+"""Blueprint registration for the backend API."""
 from .auth import auth_bp
 from .jobs import bp as jobs_bp
 from .profile import bp as profile_bp

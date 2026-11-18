@@ -1,5 +1,5 @@
 """
-scripts/heal_job_data.py — Auto-heal job_market_data
+scripts/heal_job_data.py: Auto-heal job_market_data
 
 Usage:
     python -m scripts.heal_job_data           # scan only (dry-run)
@@ -32,7 +32,7 @@ ALLOWED_VISA_SPONSORSHIP = {"Yes", "No"}
 
 
 def scan():
-    """Scan all issues — return dict."""
+    """Scan for all data issues and return a summary dictionary."""
     results = {}
 
     results["salary_min_negative"] = db.session.execute(text("""
@@ -110,7 +110,7 @@ def get_mode(db_session, column, allowed):
 
 
 def fix():
-    """Fix all issues — return dict of counts."""
+    """Fix all data issues and return a dictionary of updated row counts."""
     fixed = {}
 
     # 1. salary_min < 0 → treat as None (will fill median)
@@ -152,7 +152,7 @@ def fix():
         """), {"m": median_max})
         fixed["salary_max_filled_median"] = r.rowcount
 
-    # 6. categorical — fill with mode
+    # 6. Fill null categorical columns with mode values
     for col, allowed in [
         ("employment_type", ALLOWED_EMPLOYMENT_TYPES),
         ("experience_level", ALLOWED_EXPERIENCE_LEVELS),
@@ -224,4 +224,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    from app import app
+
+    with app.app_context():
+        main()

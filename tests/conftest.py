@@ -1,59 +1,49 @@
 """
-conftest.py — Root fixtures for all tests
+Root fixtures for all tests.
 
-ลำดับความสำคัญ:
-1. โหลด .env.test (override .env)
-2. Import config settings (หลัง env ถูก set)
-3. Import app + extensions
-4. Reset state ระหว่าง test
+Initialization order:
+1. Load .env.test (override .env)
+2. Import config settings (after env is set)
+3. Import app and extensions
+4. Reset state between tests
 """
 import os
 import sys
 from pathlib import Path
 
-# ============================================================
-# PATH SETUP — ให้ import module ของ backend ได้
-# ============================================================
+# Path setup to allow importing backend modules
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BACKEND_DIR))
 
-# ============================================================
-# ENV SETUP — ต้องทำก่อน import config (เพราะ lru_cache)
-# ============================================================
+# Environment setup (must run before importing config due to lru_cache)
 from dotenv import load_dotenv
 
-# โหลด .env ก่อน (เพื่อให้ TEST_DATABASE_URL มีค่า)
+# Load .env first so TEST_DATABASE_URL is available
 load_dotenv(BACKEND_DIR / ".env")
-# โหลด .env.test ทับ (override ค่าที่ต้องเปลี่ยน)
+# Load .env.test to override settings for tests
 load_dotenv(BACKEND_DIR / ".env.test", override=True)
 
-# ใช้ TEST_DATABASE_URL แทน DATABASE_URL สำหรับ test
+# Use TEST_DATABASE_URL instead of DATABASE_URL for tests
 if os.getenv("TEST_DATABASE_URL"):
     os.environ["DATABASE_URL"] = os.environ["TEST_DATABASE_URL"]
 
-# ============================================================
-# IMPORTS (หลัง env setup แล้วเท่านั้น)
-# ============================================================
+# Imports (only after environment setup)
 import pytest
 from flask import Flask
 
 
-# ============================================================
-# SESSION-SCOPED FIXTURES (สร้างครั้งเดียวต่อ session)
-# ============================================================
+# Session-scoped fixtures (created once per test session)
 
 @pytest.fixture(scope="session")
 def app() -> Flask:
     """
-    สร้าง Flask app สำหรับ test (session-scoped)
-    - ใช้ TEST_DATABASE_URL
-    - ปิด rate limiter
-    - ปิด CSRF
+    Create a session-scoped Flask app for testing.
+    Uses TEST_DATABASE_URL with rate limiter and CSRF disabled.
     """
-    # Import แบบ lazy — หลัง env set แล้ว
+    # Lazy import after environment variables are set
     from app import app as flask_app
 
-    # Override config สำหรับ test
+    # Override config for testing
     flask_app.config["TESTING"] = True
     flask_app.config["WTF_CSRF_ENABLED"] = False
     flask_app.config["RATELIMIT_ENABLED"] = False
@@ -69,13 +59,11 @@ def client(app):
     return app.test_client()
 
 
-# ============================================================
-# FUNCTION-SCOPED FIXTURES (รีเซ็ตทุก test)
-# ============================================================
+# Function-scoped fixtures (reset for each test)
 
 @pytest.fixture(autouse=True)
 def _disable_limiter(app):
-    """ปิด rate limiter ทุก test (autouse)"""
+    """Disable rate limiter for all tests (autouse)."""
     from core.extensions import limiter
     limiter.enabled = False
     yield
@@ -85,44 +73,42 @@ def _disable_limiter(app):
 @pytest.fixture(autouse=True)
 def _fast_bcrypt(monkeypatch):
     """
-    ลด BCRYPT_ROUNDS เป็น 4 เพื่อให้ test เร็ว (จาก ~250ms → ~4ms)
-    ⚠️ test_security.py::test_bcrypt_default_rounds จะ verify ว่าค่าจริง = 12
+    Lower BCRYPT_ROUNDS to 4 to speed up tests (from ~250ms to ~4ms).
+    Note: test_security.py::test_bcrypt_default_rounds verifies the production value of 12.
     """
     from core import security
-    monkeypatch.setattr(security, "BCRYPT_ROUNDS", 4)  # test only - เร็วขึ้น
+    monkeypatch.setattr(security, "BCRYPT_ROUNDS", 4)  # Faster hashing for tests only
     yield
 
 
 @pytest.fixture(autouse=True)
 def _reset_blocklist():
-    """Reset token blocklist ระหว่าง test (เพราะเป็น module-level singleton)"""
+    """Reset the token blocklist between tests (module-level singleton)."""
     from core import token_blocklist
 
-    # เก็บของเก่า
+    # Save previous backend
     old_backend = token_blocklist._backend
 
-    # สร้างใหม่ (memory backend ใหม่)
+    # Create a fresh memory backend
     token_blocklist._backend = token_blocklist._MemoryBackend()
 
     yield
 
-    # คืนค่าเดิม (หรือทิ้งก็ได้)
+    # Restore previous backend
     token_blocklist._backend = old_backend
 
 
 @pytest.fixture(autouse=True)
 def _clean_db(app):
     """
-    ลบข้อมูลใน tables ที่ test สร้าง (ระหว่าง test)
-    ใช้ TRUNCATE ... RESTART IDENTITY CASCADE
-    ⚠️ ระวัง: ลบทุกอย่างใน public schema ยกเว้นข้อมูลที่ต้อง preserve
+    Clean up test-created rows from tables between tests.
     """
     from core.extensions import db
     from sqlalchemy import text
 
-    yield  # ← test รันตรงนี้
+    yield  # Test executes here
 
-    # Cleanup หลัง test — ใช้ DELETE (เร็วกว่า TRUNCATE มาก)
+    # Post-test cleanup using DELETE (faster than TRUNCATE)
     with app.app_context():
         try:
             for table in [
@@ -145,33 +131,29 @@ def _clean_db(app):
             db.session.rollback()
 
 
-# ============================================================
-# HELPER FIXTURES
-# ============================================================
+# Helper fixtures
 
 @pytest.fixture
 def app_ctx(app):
-    """App context สำหรับ query DB ตรงๆ"""
+    """App context for direct database queries."""
     with app.app_context():
         yield
 
 
 @pytest.fixture
 def db_session(app):
-    """DB session สำหรับ test ที่ต้อง query เอง"""
+    """Database session for tests that query directly."""
     from core.extensions import db
     with app.app_context():
         yield db.session
         db.session.rollback()
 
 
-# ============================================================
-# CLEAR COOKIES BETWEEN TESTS
-# ============================================================
+# Clear cookies between tests
 
 @pytest.fixture(autouse=True)
 def _clear_client_cookies(client):
-    """ล้าง cookie ของ Flask test_client ระหว่าง test"""
+    """Clear Flask test_client cookies between tests."""
     yield
     try:
         client._cookies.clear()
@@ -182,16 +164,14 @@ def _clear_client_cookies(client):
             pass
 
 
-# ============================================================
-# LAYER 2: FACTORY FIXTURES
-# ============================================================
+# Layer 2: factory fixtures
 
 import uuid as _uuid
 
 
 @pytest.fixture
 def make_user(app):
-    """สร้าง user ใน DB → return dict {id, email, password, role}"""
+    """Create a user in the database and return {id, email, username, password, role}."""
     from core.extensions import db
     from sqlalchemy import text
     from core.security import hash_password
@@ -263,7 +243,7 @@ def make_user(app):
 
 @pytest.fixture
 def login(app, client):
-    """Login → return response"""
+    """Log in a user and return the response."""
     def _login(user):
         response = client.post(
             "/api/auth/login",
@@ -276,7 +256,7 @@ def login(app, client):
 
 @pytest.fixture
 def make_job(app, make_user):
-    """สร้าง job ใน DB → return job dict"""
+    """Create a job in the database and return the job dict."""
     from core.extensions import db
     from sqlalchemy import text
 
@@ -335,7 +315,7 @@ def make_job(app, make_user):
 
 @pytest.fixture
 def make_application(app, make_user, make_job):
-    """สร้าง application ใน DB"""
+    """Create an application in the database."""
     from core.extensions import db
     from sqlalchemy import text
 
@@ -379,13 +359,11 @@ def make_application(app, make_user, make_job):
     return _make
 
 
-# ============================================================
-# CLEAR COOKIES BETWEEN TESTS
-# ============================================================
+# Clear cookies between tests
 
 @pytest.fixture(autouse=True)
 def _clear_client_cookies(client):
-    """ล้าง cookie ของ Flask test_client ระหว่าง test"""
+    """Clear Flask test_client cookies between tests."""
     yield
     try:
         client._cookies.clear()
@@ -396,25 +374,23 @@ def _clear_client_cookies(client):
             pass
 
 
-# ============================================================
-# AUTO-SKIP integration tests ถ้าใช้ SQLite (ไม่มี tables)
-# ============================================================
+# Auto-skip integration tests when using SQLite (no tables)
 def pytest_collection_modifyitems(config, items):
     """
-    Skip tests ที่ต้อง DB จริง ถ้าใช้ SQLite in-memory
-    
-    วิธีใช้:
-    - Mark test ด้วย @pytest.mark.integration
-    - หรือ mark ทั้ง class/module
-    - ถ้า DATABASE_URL เป็น sqlite → skip อัตโนมัติ
+    Skip tests that require a real database when running against SQLite in-memory.
+
+    Usage:
+    - Mark tests with @pytest.mark.integration
+    - Or mark an entire class or module
+    - If DATABASE_URL starts with sqlite, matching tests are skipped automatically
     """
     import os
     db_url = os.environ.get("DATABASE_URL", "")
     
     if db_url.startswith("sqlite"):
         skip_reason = (
-            "Integration test ต้องใช้ DB จริง (SQLite in-memory ไม่มี tables). "
-            "TODO: ย้ายไป Docker Postgres หรือ Supabase test"
+            "Integration tests require a real DB (SQLite in-memory has no tables). "
+            "TODO: migrate to Docker Postgres or Supabase test instance."
         )
         skip_marker = pytest.mark.skip(reason=skip_reason)
         

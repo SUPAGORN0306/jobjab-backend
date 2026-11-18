@@ -1,5 +1,5 @@
 """
-auth.py — Authentication endpoints (raw SQL version)
+auth.py: Authentication endpoints (raw SQL version)
 
 Routes:
     POST /api/auth/register
@@ -44,9 +44,7 @@ auth_bp = Blueprint("auth", __name__, url_prefix="/api/auth")
 VALID_ROLES = ("candidate", "employer")
 
 
-# ============================================================
-# HELPERS
-# ============================================================
+# Helpers
 
 def _error(code: str, message: str, status: int = 400):
     return jsonify({"error": {"code": code, "message": message}}), status
@@ -86,9 +84,7 @@ def _generate_username_from_email(email: str) -> str:
         username = f"{base}_{counter}"
 
 
-# ============================================================
-# REGISTER
-# ============================================================
+# Register
 
 @auth_bp.route("/register", methods=["POST"])
 @limiter.limit("10 per hour")
@@ -103,7 +99,7 @@ def register():
     company_name = sanitize_text(data.get("company_name", ""), max_length=200)
     industry = sanitize_text(data.get("industry", ""), max_length=100)
 
-    # ---------- Validate ----------
+    # Validate input fields
     if not email or not password:
         return _error("MISSING_FIELDS", "Email and password are required")
 
@@ -120,7 +116,7 @@ def register():
     if role == "employer" and not company_name:
         return _error("MISSING_COMPANY", "Employer must provide a company name")
 
-    # ---------- Duplicate check ----------
+    # Check for duplicate email
     existing = db.session.execute(
         text("SELECT id FROM users WHERE email = :e"),
         {"e": email},
@@ -129,7 +125,7 @@ def register():
     if existing:
         return _error("EMAIL_EXISTS", "This email is already registered", 409)
 
-    # ---------- Create user ----------
+    # Create user record
     username = _generate_username_from_email(email)
     password_hash = hash_password(password)
 
@@ -197,9 +193,7 @@ def register():
     }), 201
 
 
-# ============================================================
-# LOGIN
-# ============================================================
+# Login
 
 @auth_bp.route("/login", methods=["POST"])
 @limiter.limit("20 per minute")
@@ -213,7 +207,7 @@ def login():
     if not email or not password:
         return _error("MISSING_CREDENTIALS", "Email and password are required")
 
-    # ---------- Find user ----------
+    # Look up user by email
     row = db.session.execute(
         text("""
             SELECT id, username, email, password_hash, full_name,
@@ -229,7 +223,7 @@ def login():
 
     user_id = row["id"]
 
-    # ---------- Rehash if needed ----------
+    # Rehash password if cost factor is outdated
     new_hash = rehash_if_needed(password, row["password_hash"])
     if new_hash:
         try:
@@ -243,7 +237,7 @@ def login():
             db.session.rollback()
             logger.warning("rehash_failed", user_id=user_id, error=str(e))
 
-    # ---------- Roles ----------
+    # Resolve user roles
     roles = _get_user_roles(user_id)
     if not roles:
         return _error("NO_ROLE", "User has no role assigned", 403)
@@ -253,10 +247,10 @@ def login():
     else:
         selected_role = roles[0]
 
-    # ---------- Create tokens ----------
+    # Issue auth tokens
     tokens = create_tokens_for_user(user_id, selected_role)
 
-    # ---------- Response ----------
+    # Build login response
     response_user = {
         "id": row["id"],
         "username": row["username"],
@@ -302,9 +296,7 @@ def login():
     return response, 200
 
 
-# ============================================================
-# REFRESH
-# ============================================================
+# Refresh
 
 @auth_bp.route("/refresh", methods=["POST"])
 @limiter.limit("30 per hour")
@@ -360,9 +352,7 @@ def refresh():
     return response, 200
 
 
-# ============================================================
-# LOGOUT
-# ============================================================
+# Logout
 
 @auth_bp.route("/logout", methods=["POST"])
 @jwt_required(refresh=True)
@@ -383,9 +373,7 @@ def logout():
     return response, 200
 
 
-# ============================================================
-# ME
-# ============================================================
+# Current user profile
 
 @auth_bp.route("/me", methods=["GET"])
 @require_auth
@@ -424,9 +412,7 @@ def me():
     return jsonify({"user": user}), 200
 
 
-# ============================================================
-# SWITCH ROLE
-# ============================================================
+# Switch active role
 
 @auth_bp.route("/switch-role", methods=["POST"])
 @require_auth

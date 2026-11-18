@@ -1,5 +1,5 @@
 """
-blueprints/skills.py — Skills routes
+blueprints/skills.py: Skills routes
 
 Routes:
 - GET /api/skills

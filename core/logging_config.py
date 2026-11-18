@@ -1,5 +1,5 @@
 """
-logging_config.py — Structured logging with structlog
+logging_config.py: Structured logging with structlog
 
 - Dev:  easy to read (colorized console)
 - Prod: JSON (parseable by log aggregators like Datadog, Sentry)
@@ -14,24 +14,24 @@ from core.config import settings
 
 
 def setup_logging() -> None:
-    """Configure logging — call once at app start."""
+    """Configure structured logging once at application startup."""
 
-    # ---------- Log level ----------
+    # Log level
     log_level = getattr(logging, settings.LOG_LEVEL)
 
-    # ---------- Standard logging (for libraries) ----------
+    # Standard logging for third-party libraries
     logging.basicConfig(
         format="%(message)s",
         stream=sys.stdout,
         level=log_level,
     )
 
-    # ---------- Reduce library noise ----------
+    # Reduce library noise
     logging.getLogger("werkzeug").setLevel(logging.WARNING)
     logging.getLogger("sqlalchemy.engine").setLevel(logging.WARNING)
     logging.getLogger("urllib3").setLevel(logging.WARNING)
 
-    # ---------- structlog processors ----------
+    # structlog processors
     shared_processors = [
         structlog.contextvars.merge_contextvars,
         structlog.stdlib.add_logger_name,

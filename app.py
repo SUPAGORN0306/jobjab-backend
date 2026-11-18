@@ -1,5 +1,5 @@
 """
-app.py — Flask application entry point
+app.py: Flask application entry point
 
 Assembly point for:
 - CORS
@@ -18,12 +18,12 @@ from flask_cors import CORS
 from sqlalchemy.exc import IntegrityError
 from werkzeug.exceptions import RequestEntityTooLarge, HTTPException
 
-# ---------- Config + Extensions ----------
+# Config and Extensions
 from core.config import settings
 from core.extensions import db, jwt, limiter, csrf, migrate, cache
 from core.logging_config import setup_logging, get_logger
 
-# ---------- Blueprints ----------
+# Blueprints
 from blueprints import (
     auth_bp,
     jobs_bp,
@@ -39,18 +39,16 @@ from blueprints import (
     match_bp,
 )
 
-# ---------- Logging (init first) ----------
+# Logging (initialize first)
 setup_logging()
 logger = get_logger(__name__)
 
 
-# =============================================================================
-# APP INIT
-# =============================================================================
+# App Initialization
 
 app = Flask(__name__)
 
-# ---------- CORS ----------
+# CORS
 CORS(
     app,
     origins=settings.cors_origins_list,
@@ -63,11 +61,11 @@ CORS(
     ],
 )
 
-# ---------- Database ----------
+# Database
 app.config["SQLALCHEMY_DATABASE_URI"] = settings.DATABASE_URL
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 
-# Pool options only for Postgres — SQLite (test) does not support them
+# Pool options only for Postgres (SQLite for tests does not support them)
 if settings.DATABASE_URL.startswith(("postgresql://", "postgres://")):
     app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
         "pool_pre_ping": True,       # verify connections before use
@@ -82,16 +80,14 @@ if settings.DATABASE_URL.startswith(("postgresql://", "postgres://")):
         },
     }
 
-# ---------- Cache ----------
+# Cache
 cache.init_app(app, config={
     "CACHE_TYPE": "SimpleCache",
     "CACHE_DEFAULT_TIMEOUT": 60,
 })
 
 
-# =============================================================================
-# JWT CONFIG
-# =============================================================================
+# JWT Configuration
 
 app.config["JWT_SECRET_KEY"] = settings.JWT_SECRET_KEY
 app.config["JWT_ACCESS_TOKEN_EXPIRES"] = settings.JWT_ACCESS_TOKEN_EXPIRES_MINUTES * 60
@@ -101,19 +97,22 @@ app.config["JWT_COOKIE_SECURE"] = settings.cookie_secure
 app.config["JWT_COOKIE_SAMESITE"] = "None" if settings.cookie_secure else "Lax"
 app.config["JWT_COOKIE_CSRF_PROTECT"] = False          # we handle CSRF ourselves
 
-# Cookie names — must match cookies.py
+# Cookie names must match cookies.py
 app.config["JWT_ACCESS_COOKIE_NAME"] = "access_token"
 app.config["JWT_REFRESH_COOKIE_NAME"] = "refresh_token"
 app.config["JWT_ACCESS_COOKIE_PATH"] = "/"
 app.config["JWT_REFRESH_COOKIE_PATH"] = "/api/auth"
 
-# Disable Flask-WTF CSRF — we use JWT CSRF instead
+# Disable Flask-WTF CSRF; JWT CSRF is used instead
 app.config["WTF_CSRF_ENABLED"] = False
 
+# Rate limiting (shared Redis storage in production, in-memory in development)
+app.config["RATELIMIT_ENABLED"] = bool(settings.RATELIMIT_ENABLED)
+app.config["RATELIMIT_STORAGE_URI"] = settings.ratelimit_uri
+app.config["RATELIMIT_IN_MEMORY_FALLBACK_ENABLED"] = True
 
-# =============================================================================
-# INIT EXTENSIONS
-# =============================================================================
+
+# Initialize Extensions
 
 db.init_app(app)
 migrate.init_app(app, db)
@@ -125,9 +124,7 @@ csrf.init_app(app)
 csrf.exempt(auth_bp)
 
 
-# =============================================================================
-# REGISTER BLUEPRINTS
-# =============================================================================
+# Register Blueprints
 
 app.register_blueprint(auth_bp)
 app.register_blueprint(jobs_bp)
@@ -145,17 +142,13 @@ app.register_blueprint(match_bp)
 logger.info("app_initialized", env=settings.ENV)
 
 
-# =============================================================================
-# UPLOAD CONFIG
-# =============================================================================
+# Upload Configuration
 
 MAX_FILE_SIZE = 5 * 1024 * 1024  # 5 MB
 app.config["MAX_CONTENT_LENGTH"] = MAX_FILE_SIZE
 
 
-# =============================================================================
-# ERROR HANDLERS
-# =============================================================================
+# Error Handlers
 
 @app.errorhandler(RequestEntityTooLarge)
 def handle_file_too_large(e):
@@ -192,7 +185,7 @@ def handle_integrity_error(e):
 
 @app.errorhandler(Exception)
 def handle_generic_error(e):
-    """Handle unexpected errors — hide str(e) in production."""
+    """Handle unexpected errors and hide exception details in production."""
     db.session.rollback()
     logger.error("unhandled_error", error=str(e), path=request.path, exc_info=True)
 
@@ -213,9 +206,7 @@ def handle_generic_error(e):
     }, 500
 
 
-# =============================================================================
-# MAIN
-# =============================================================================
+# Main Entry Point
 
 if __name__ == "__main__":
     port = settings.PORT

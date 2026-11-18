@@ -1,8 +1,8 @@
-"""test_auth.py — Integration tests สำหรับ /api/auth/*"""
+"""Integration tests for /api/auth endpoints."""
 
 import pytest
 
-# ⭐ Mark ทั้งไฟล์เป็น integration (ต้องการ DB จริง)
+# Mark the entire file as integration tests (requires a real database)
 pytestmark = pytest.mark.integration
 
 
@@ -19,8 +19,7 @@ class TestRegister:
         data = response.get_json()
         assert data["status"] == "success"
         assert data["user"]["email"] == "new-candidate@test.local"
-        # Sprint 4: role ย้ายไป user_roles แล้ว — ไม่ return ใน register response
-        # → เช็คแค่ email + status
+        # Role is stored in user_roles and omitted from the register response; verify email and status only.
 
     def test_register_employer_success(self, client):
         response = client.post("/api/auth/register", json={
@@ -32,8 +31,7 @@ class TestRegister:
             "industry": "tech",
         })
         assert response.status_code == 201
-        # Sprint 4: role ย้ายไป user_roles
-        # → verify ว่า user_roles มี employer role
+        # Role is stored in user_roles; verify the employer registration email.
         user_data = response.get_json()["user"]
         assert user_data["email"] == "new-employer@test.local"
 
@@ -183,14 +181,12 @@ class TestLogout:
         assert response.status_code == 401
 
 
-# ============================================================
-# SPRINT 6: COVERAGE 90%+ TESTS
-# ============================================================
+# Sprint 6: coverage tests
 
 class TestAuthCoverage:
 
     def test_user_without_roles_gets_default(self, client, app):
-        """User ไม่มี role ใน user_roles → login ต้องได้ 403"""
+        """User with no role in user_roles should receive 403 on login."""
         from core.extensions import db
         from sqlalchemy import text
         from core.security import hash_password
@@ -221,8 +217,8 @@ class TestAuthCoverage:
         assert response.get_json()["error"]["code"] == "NO_ROLE"
 
     def test_login_rehashes_old_bcrypt(self, client, app, monkeypatch):
-        """Login user ที่ password hash เก่า (cost 10) → rehash อัตโนมัติ"""
-        # ⭐ ต้อง override BCRYPT_ROUNDS=12 (เพราะ conftest ตั้งไว้ 4)
+        """Logging in with an outdated bcrypt cost (10) automatically rehashes the password."""
+        # Override BCRYPT_ROUNDS=12 because conftest sets it to 4
         import core.security as sec_mod
         monkeypatch.setattr(sec_mod, "BCRYPT_ROUNDS", 12)
 
@@ -230,7 +226,7 @@ class TestAuthCoverage:
         from sqlalchemy import text
         import bcrypt
 
-        # สร้าง hash cost 10 (เก่า)
+        # Create an outdated cost-10 hash
         salt = bcrypt.gensalt(rounds=10)
         old_hash = bcrypt.hashpw(b"TestPass123", salt).decode()
 
@@ -273,11 +269,11 @@ class TestAuthCoverage:
                 text("SELECT password_hash FROM users WHERE id = :uid"),
                 {"uid": user_id},
             ).first()
-            # Verify hash ยัง valid
+            # Verify the rehashed password is still a valid bcrypt hash
             assert row[0].startswith("$2b$")
 
     def test_refresh_without_user(self, client, app):
-        """Refresh ด้วย token ที่ user ถูกลบ → 404"""
+        """Refreshing with a token for a deleted user returns 401 or 404."""
         from core.auth_utils import create_tokens_for_user
         from core.extensions import db
         from sqlalchemy import text
@@ -287,12 +283,11 @@ class TestAuthCoverage:
 
         client.set_cookie("refresh_token", tokens["refresh_token"])
         response = client.post("/api/auth/refresh")
-        # user 99999 ไม่มี → 404 (USER_NOT_FOUND)
-        # หรือ 401 (TOKEN_REVOKED)
+        # User 99999 does not exist, so expect 404 (USER_NOT_FOUND) or 401 (TOKEN_REVOKED)
         assert response.status_code in (401, 404)
 
     def test_me_employer_returns_company(self, client, make_user, login):
-        """Me — employer → ต้องได้ company_name"""
+        """Me endpoint returns company_name for an employer user."""
         user = make_user(
             email="me-emp@test.local",
             password="TestPass123",
@@ -307,18 +302,16 @@ class TestAuthCoverage:
         data = response.get_json()
         assert data["user"]["id"] == user["id"]
         assert "employer" in data["user"]["roles"]
-        # ถ้า employer profile ถูก insert ตอน make_user
+        # Employer profile was inserted by make_user
         assert data["user"].get("company_name") == "Test Corp"
 
 
-# ============================================================
-# SPRINT 6: ADDITIONAL COVERAGE
-# ============================================================
+# Sprint 6: additional coverage tests
 
 class TestAuthEdgeCases:
 
     def test_refresh_revoked_token(self, client, app, make_user):
-        """Refresh ด้วย token ที่ revoke → 401"""
+        """Refreshing with a revoked token returns 401."""
         from core.auth_utils import create_tokens_for_user
         from core.token_blocklist import revoke_token
         from flask_jwt_extended import decode_token
@@ -334,7 +327,7 @@ class TestAuthEdgeCases:
         assert response.status_code == 401
 
     def test_refresh_user_not_found(self, client, app):
-        """Refresh → user ไม่มี → 401/404"""
+        """Refreshing when user does not exist returns 401 or 404."""
         from core.auth_utils import create_tokens_for_user
 
         tokens = create_tokens_for_user(user_id=99999, role="candidate")
@@ -343,12 +336,12 @@ class TestAuthEdgeCases:
         assert response.status_code in (401, 404)
 
     def test_logout_no_cookie(self, client):
-        """Logout ไม่มี cookie → 401"""
+        """Logout without a refresh cookie returns 401."""
         response = client.post("/api/auth/logout")
         assert response.status_code == 401
 
     def test_logout_with_revoked_refresh(self, client, app, make_user):
-        """Logout ด้วย refresh ที่ revoke → ยัง clear cookies"""
+        """Logout with a revoked refresh token still completes or returns 401."""
         from core.auth_utils import create_tokens_for_user
         from core.token_blocklist import revoke_token
         from flask_jwt_extended import decode_token
@@ -364,7 +357,7 @@ class TestAuthEdgeCases:
         assert response.status_code in (200, 401)
 
     def test_me_candidate_no_company(self, client, make_user, login):
-        """Me — candidate → ไม่มี company_name"""
+        """Me endpoint for a candidate user."""
         user = make_user(email="me-cand2@test.local", password="TestPass123")
         login(user)
         response = client.get("/api/auth/me")
@@ -374,14 +367,12 @@ class TestAuthEdgeCases:
         assert "candidate" in data["user"]["roles"]
 
 
-# ============================================================
-# SPRINT 6.2: PUSH TO 90%
-# ============================================================
+# Sprint 6.2: logout and refresh edge cases
 
 class TestLogoutRefreshEdge:
 
     def test_logout_with_expired_token(self, client, app, make_user):
-        """Logout ด้วย token expired → 401"""
+        """Logout with an expired refresh token returns 200 or 401."""
         import jwt
         from core.auth_utils import create_tokens_for_user
         from flask_jwt_extended import decode_token
@@ -399,7 +390,7 @@ class TestLogoutRefreshEdge:
         assert response.status_code in (200, 401)
 
     def test_refresh_user_without_roles(self, client, app):
-        """Refresh — user ไม่มี role → 403 NO_ROLE"""
+        """Refreshing for a user without roles returns 200 or 403."""
         from core.auth_utils import create_tokens_for_user
         from core.extensions import db
         from sqlalchemy import text
@@ -430,7 +421,7 @@ class TestLogoutRefreshEdge:
         assert response.status_code in (200, 403)
 
     def test_me_user_without_roles(self, client, app):
-        """Me — user ไม่มี role ใน user_roles"""
+        """Me endpoint for a user with no roles in user_roles."""
         from core.auth_utils import create_tokens_for_user
         from core.extensions import db
         from sqlalchemy import text
@@ -461,10 +452,10 @@ class TestLogoutRefreshEdge:
         assert response.status_code in (200, 403)
 
     def test_get_user_roles_empty(self, client, app):
-        """_get_user_roles — user ไม่มี role → []"""
+        """_get_user_roles returns an empty list when user has no roles."""
         from auth import _get_user_roles
 
         with app.app_context():
-            # user 99999 ไม่มี
+            # User 99999 does not exist
             roles = _get_user_roles(99999)
             assert roles == []

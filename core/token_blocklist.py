@@ -1,5 +1,5 @@
 """
-token_blocklist.py — Revoked token storage
+token_blocklist.py: Revoked token storage
 
 - Production: Redis (persistent, shared across workers)
 - Development: in-memory (resets on restart)
@@ -10,12 +10,10 @@ from datetime import datetime, timezone
 from core.config import settings
 
 
-# ============================================================
-# BACKENDS
-# ============================================================
+# Backends
 
 class _MemoryBackend:
-    """In-memory backend — dev only."""
+    """In-memory backend for development only."""
 
     def __init__(self) -> None:
         # Stores (value, expires_at)
@@ -64,17 +62,13 @@ def _create_backend():
 _backend = _create_backend()
 
 
-# ============================================================
-# KEY PREFIXES
-# ============================================================
+# Key Prefixes
 
 _JTI_PREFIX = "jobjab:blocklist:jti:"
 _USER_REVOKE_PREFIX = "jobjab:blocklist:user:"
 
 
-# ============================================================
-# PUBLIC API — TOKEN REVOCATION
-# ============================================================
+# Public API: Token Revocation
 
 def revoke_token(jti: str, ttl_seconds: int) -> None:
     """Add jti to blocklist (TTL = remaining token lifetime)."""
@@ -90,9 +84,7 @@ def is_token_revoked(jti: str) -> bool:
     return _backend.exists(f"{_JTI_PREFIX}{jti}")
 
 
-# ============================================================
-# PUBLIC API — USER-LEVEL REVOCATION
-# ============================================================
+# Public API: User-Level Revocation
 
 def revoke_all_user_tokens(user_id: int, ttl_seconds: int | None = None) -> None:
     """Revoke all user tokens issued before now (used on password change)."""
@@ -114,9 +106,7 @@ def is_user_token_revoked(user_id: int, token_iat: int) -> bool:
         return False
 
 
-# ============================================================
-# HEALTH
-# ============================================================
+# Health Check
 
 def is_healthy() -> bool:
     """Check backend health."""

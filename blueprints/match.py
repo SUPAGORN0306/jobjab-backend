@@ -1,5 +1,5 @@
 """
-blueprints/match.py — Match score for single job
+blueprints/match.py: Match score for single job
 
 Routes:
 - GET /api/match-score/<int:job_id>
@@ -9,7 +9,7 @@ from sqlalchemy import text
 
 from core.extensions import db
 from core.logging_config import get_logger
-from services.match_score import load_user_data, calculate_match_score_v2
+from services.match_score import load_user_data_combined, calculate_match_score_v2
 
 bp = Blueprint("match", __name__, url_prefix="/api")
 logger = get_logger(__name__)
@@ -35,7 +35,7 @@ def get_match_score(job_id):
             return {"error": {"code": "NOT_FOUND",
                     "message": "Job not found"}}, 404
 
-        user_data = load_user_data(user_id, db.session)
+        user_data = load_user_data_combined(user_id, db.session)
         match = calculate_match_score_v2(dict(job), user_data)
         return match, 200
     except Exception as e:

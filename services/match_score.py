@@ -1,5 +1,5 @@
 """
-services/match_score.py — Match score calculation (v1 + v2)
+services/match_score.py: Match score calculation (v1 and v2)
 
 Functions:
 - load_user_data: load skills + experience (legacy, 3 queries)
@@ -35,9 +35,7 @@ from core.logging_config import get_logger
 logger = get_logger(__name__)
 
 
-# =============================================================================
-# MATCH SCORE v1 (LEGACY)
-# =============================================================================
+# Match Score v1 (Legacy)
 
 INDUSTRY_RELATED = {
     "tech": ["e-commerce", "finance", "education"],
@@ -52,10 +50,10 @@ INDUSTRY_RELATED = {
 
 def load_user_data(user_id, db_session):
     """
-    Legacy loader — 3 queries (kept for backward compat).
+    Legacy loader using 3 queries (kept for backward compatibility).
 
     Experience = SUM(end_date - start_date) across user_experience rows.
-    - NULL end_date → now (current job)
+    - NULL end_date: treated as now (current job)
     - Negative durations clamped to 0
     - Rows with NULL start_date are skipped
     """
@@ -100,7 +98,7 @@ def load_user_data(user_id, db_session):
 
 
 def calculate_match_score_fast(job_row, user_data):
-    """Legacy v1 — kept for backward compat. Use v2 instead."""
+    """Legacy v1 calculation kept for backward compatibility; use v2 instead."""
     try:
         job_skills_raw = (job_row.get("skills_required") or "").lower()
         job_skills = [s.strip() for s in job_skills_raw.split(",") if s.strip()]
@@ -165,9 +163,7 @@ def calculate_match_score_fast(job_row, user_data):
         }
 
 
-# =============================================================================
-# MATCH SCORE v2
-# =============================================================================
+# Match Score v2
 
 SKILL_ALIASES = {
     'ml': 'machine learning',
@@ -219,7 +215,7 @@ LEVEL_REQUIREMENTS_V2 = {
     'senior': 5,
 }
 
-# ⭐ Fixed weights — no level dependency
+# Fixed weights without level dependency
 FIXED_WEIGHTS = {
     "skills": 0.5,
     "experience": 0.3,
@@ -227,9 +223,7 @@ FIXED_WEIGHTS = {
 }
 
 
-# ═══════════════════════════════════════════════════════════════════
 # Skill normalization
-# ═══════════════════════════════════════════════════════════════════
 def _normalize_skill(skill):
     """Normalize a single skill to canonical lowercase form."""
     if not skill:
@@ -260,9 +254,7 @@ def _normalize_skills(skills_raw):
     return result
 
 
-# ═══════════════════════════════════════════════════════════════════
 # Skill hierarchy
-# ═══════════════════════════════════════════════════════════════════
 def _build_hierarchy_cache(user_skills_normalized):
     """
     Expand user skills with BOTH directions:
@@ -284,9 +276,7 @@ def _build_hierarchy_cache(user_skills_normalized):
     return expanded
 
 
-# ═══════════════════════════════════════════════════════════════════
 # Sub-score calculators
-# ═══════════════════════════════════════════════════════════════════
 def _calculate_industry_match_v2(user_industry, job_industry):
     """Industry match score (0-100)."""
     user_ind = (user_industry or "").strip().lower()
@@ -404,7 +394,7 @@ def _build_match_response(
 
 
 def _empty_match_result():
-    """Fallback empty result — returned on error."""
+    """Fallback empty result returned on error."""
     return {
         "overall": 0,
         "skills_match": None,
@@ -421,11 +411,9 @@ def _empty_match_result():
     }
 
 
-# ═══════════════════════════════════════════════════════════════════
 # Main: calculate_match_score_v2 (non-prepared)
-# ═══════════════════════════════════════════════════════════════════
 def calculate_match_score_v2(job_row, user_data):
-    """v2 — non-prepared path. Use prepared version for batch."""
+    """v2 non-prepared path; use the prepared version for batch processing."""
     try:
         job_skills_map = _normalize_skills(job_row.get("skills_required") or "")
         user_skills_map = _normalize_skills(user_data.get("skills", []))
@@ -491,16 +479,14 @@ def calculate_match_score_v2(job_row, user_data):
         return _empty_match_result()
 
 
-# ═══════════════════════════════════════════════════════════════════
 # Prepared user data (fast path)
-# ═══════════════════════════════════════════════════════════════════
 def prepare_user_data(user_data):
     """Pre-normalize user data once before looping many jobs."""
     skills_map = _normalize_skills(user_data.get("skills", []))
     skills_normalized = set(skills_map.keys())
     return {
         "industry": (user_data.get("industry") or "").lower().strip(),
-        "industry_raw": (user_data.get("industry") or "").strip(),   # ⭐ เก็บค่าจริง
+        "industry_raw": (user_data.get("industry") or "").strip(),   # Preserve raw value
         "location": (user_data.get("location") or "").lower().strip(),
         "total_years": user_data.get("total_years", 0),
         "skills_normalized": skills_normalized,
@@ -509,7 +495,7 @@ def prepare_user_data(user_data):
 
 
 def calculate_match_score_v2_prepared(job_row, user_data_prepared):
-    """Fast path — user_data already prepared."""
+    """Fast path when user_data is already prepared."""
     try:
         job_skills_map = _normalize_skills(job_row.get("skills_required") or "")
         user_skills = user_data_prepared["skills_normalized"]
@@ -574,9 +560,7 @@ def calculate_match_score_v2_prepared(job_row, user_data_prepared):
         return _empty_match_result()
 
 
-# ═══════════════════════════════════════════════════════════════════
-# Combined loader — single query
-# ═══════════════════════════════════════════════════════════════════
+# Combined loader (single query)
 def load_user_data_combined(user_id, db_session):
     """
     Load user data in a single query (fewer round-trips).

@@ -1,5 +1,5 @@
 """
-blueprints/employer_applications.py — Employer view applicant details
+blueprints/employer_applications.py: Employer view applicant details
 
 Routes:
 - GET /api/employer/applications/<int:application_id>/detail
@@ -7,7 +7,7 @@ Routes:
 - GET /api/employer/applications/all (BFF bulk)
 
 Performance:
-- Cache per (application_id, employer_id) — TTL 120s
+- Cache per (application_id, employer_id): TTL 120s
 - Uses calculate_match_score_v2_prepared for snapshot scoring
 """
 from datetime import datetime
@@ -44,9 +44,7 @@ def _parse_interview_date(raw):
         return None, "Invalid interview_date format (expected ISO 8601)"
 
 
-# ═══════════════════════════════════════════════════════════════════
-# GET /detail
-# ═══════════════════════════════════════════════════════════════════
+# Application detail endpoint
 @bp.route("/applications/<int:application_id>/detail", methods=["GET"])
 @require_auth
 @require_role("employer")
@@ -187,9 +185,7 @@ def get_application_snapshot(application_id):
                 "message": "Something went wrong"}}, 500
 
 
-# ═══════════════════════════════════════════════════════════════════
-# PUT /status
-# ═══════════════════════════════════════════════════════════════════
+# Update application status endpoint
 @bp.route("/applications/<int:application_id>/status", methods=["PUT"])
 @require_auth
 @require_role("employer")
@@ -274,9 +270,7 @@ def update_application_status(application_id):
                 "message": "Something went wrong"}}, 500
 
 
-# ═══════════════════════════════════════════════════════════════════
-# GET /all — BFF
-# ═══════════════════════════════════════════════════════════════════
+# List all applications (BFF endpoint)
 @bp.route("/applications/all", methods=["GET"])
 @require_auth
 @require_role("employer")

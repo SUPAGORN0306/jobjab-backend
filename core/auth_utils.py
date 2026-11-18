@@ -1,5 +1,5 @@
 """
-auth_utils.py — JWT helpers
+auth_utils.py: JWT helpers
 
 - create_tokens_for_user : create access + refresh + csrf
 - generate_csrf_token    : secrets.token_urlsafe
@@ -19,9 +19,7 @@ from flask_jwt_extended import (
 from core.config import settings
 
 
-# ============================================================
-# TOKEN CREATION
-# ============================================================
+# Token Creation
 
 def create_tokens_for_user(user_id: int, role: str) -> dict:
     """
@@ -35,7 +33,7 @@ def create_tokens_for_user(user_id: int, role: str) -> dict:
             "expires_in": 900,  # seconds
         }
     """
-    # ---------- Access Token ----------
+    # Access Token
     access_jti = str(uuid.uuid4())
     access_expires = timedelta(minutes=settings.JWT_ACCESS_TOKEN_EXPIRES_MINUTES)
 
@@ -49,7 +47,7 @@ def create_tokens_for_user(user_id: int, role: str) -> dict:
         fresh=True,
     )
 
-    # ---------- Refresh Token ----------
+    # Refresh Token
     refresh_jti = str(uuid.uuid4())
     refresh_expires = timedelta(days=settings.JWT_REFRESH_TOKEN_EXPIRES_DAYS)
 
@@ -62,7 +60,7 @@ def create_tokens_for_user(user_id: int, role: str) -> dict:
         expires_delta=refresh_expires,
     )
 
-    # ---------- CSRF Token ----------
+    # CSRF Token
     csrf_token = generate_csrf_token()
 
     return {
@@ -73,18 +71,14 @@ def create_tokens_for_user(user_id: int, role: str) -> dict:
     }
 
 
-# ============================================================
 # CSRF
-# ============================================================
 
 def generate_csrf_token() -> str:
     """Generate a random URL-safe CSRF token."""
     return secrets.token_urlsafe(32)
 
 
-# ============================================================
-# TOKEN DECODE / INSPECT
-# ============================================================
+# Token Decode and Inspection
 
 def decode_token_payload(token: str) -> dict | None:
     """
@@ -100,7 +94,7 @@ def decode_token_payload(token: str) -> dict | None:
 def get_token_ttl_seconds(token: str) -> int:
     """
     Compute remaining token TTL in seconds.
-    Used when revoking — store jti in blocklist with same TTL.
+    Used when revoking to store jti in the blocklist with the same TTL.
     """
     payload = decode_token_payload(token)
     if not payload:
@@ -119,9 +113,7 @@ def is_token_type_refresh(payload: dict) -> bool:
     return payload.get("type") == "refresh"
 
 
-# ============================================================
-# HELPERS
-# ============================================================
+# Helpers
 
 def get_user_id_from_payload(payload: dict) -> int | None:
     """Extract user_id from payload (sub)."""

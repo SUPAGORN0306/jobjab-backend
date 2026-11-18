@@ -1,15 +1,13 @@
 """
-test_blocklist.py — Tests สำหรับ token_blocklist.py
-Layer 1: ใช้ memory backend (reset ระหว่าง test ผ่าน conftest)
+Tests for token_blocklist.py.
+Uses the in-memory backend (reset between tests via conftest).
 """
 import time
 
 import pytest
 
 
-# ============================================================
-# MEMORY BACKEND — BASIC OPERATIONS
-# ============================================================
+# Memory backend basic operations
 
 class TestMemoryBackend:
 
@@ -41,10 +39,10 @@ class TestMemoryBackend:
         assert b.exists("key1") is False
 
     def test_ttl_expiry(self):
-        """Key หมดอายุหลัง TTL"""
+        """Key expires after its TTL elapses."""
         from core.token_blocklist import _MemoryBackend
         b = _MemoryBackend()
-        b.setex("key1", 1, "1")  # 1 วิ
+        b.setex("key1", 1, "1")  # 1 second TTL
         assert b.exists("key1") is True
         time.sleep(1.1)
         assert b.exists("key1") is False
@@ -56,9 +54,7 @@ class TestMemoryBackend:
         assert b.ping() is True
 
 
-# ============================================================
-# TOKEN REVOCATION (JTI-level)
-# ============================================================
+# Token revocation (JTI level)
 
 class TestTokenRevocation:
 
@@ -72,14 +68,14 @@ class TestTokenRevocation:
         assert is_token_revoked("jti-never-revoked") is False
 
     def test_revoke_empty_jti_noop(self):
-        """jti ว่าง → ไม่ทำอะไร"""
+        """Empty or None JTI is a no-op."""
         from core.token_blocklist import revoke_token, is_token_revoked
         revoke_token("", ttl_seconds=60)
         revoke_token(None, ttl_seconds=60)
         assert is_token_revoked("") is False
 
     def test_revoke_zero_ttl_noop(self):
-        """TTL <= 0 → ไม่ revoke"""
+        """TTL <= 0 does not revoke the token."""
         from core.token_blocklist import revoke_token, is_token_revoked
         revoke_token("jti-zero", ttl_seconds=0)
         revoke_token("jti-neg", ttl_seconds=-1)
@@ -95,25 +91,23 @@ class TestTokenRevocation:
         assert is_token_revoked("jti-3") is False
 
 
-# ============================================================
-# USER-LEVEL REVOCATION
-# ============================================================
+# User-level revocation
 
 class TestUserRevocation:
 
     def test_revoke_all_user_tokens(self):
         from core.token_blocklist import revoke_all_user_tokens, is_user_token_revoked
         revoke_all_user_tokens(user_id=42, ttl_seconds=3600)
-        # token ที่ออกก่อนตอนนี้ → revoked
+        # Token issued before revocation is considered revoked
         old_iat = int(time.time()) - 100
         assert is_user_token_revoked(42, old_iat) is True
 
     def test_new_token_not_revoked(self):
-        """Token ที่ออกหลัง revoke → ไม่ revoked"""
+        """Token issued after revocation is not revoked."""
         from core.token_blocklist import revoke_all_user_tokens, is_user_token_revoked
         revoke_all_user_tokens(user_id=42, ttl_seconds=3600)
         time.sleep(1.1)
-        new_iat = int(time.time()) + 10  # ออกหลัง revoke
+        new_iat = int(time.time()) + 10  # Issued after revocation
         assert is_user_token_revoked(42, new_iat) is False
 
     def test_user_not_revoked(self):
@@ -121,7 +115,7 @@ class TestUserRevocation:
         assert is_user_token_revoked(999, int(time.time())) is False
 
     def test_user_isolation(self):
-        """Revoke user A → user B ไม่กระทบ"""
+        """Revoking user A does not affect user B."""
         from core.token_blocklist import revoke_all_user_tokens, is_user_token_revoked
         revoke_all_user_tokens(user_id=1, ttl_seconds=3600)
         old_iat = int(time.time()) - 100
@@ -129,16 +123,14 @@ class TestUserRevocation:
         assert is_user_token_revoked(2, old_iat) is False
 
     def test_revoke_user_invalid_iat(self):
-        """iat format ผิด → False (ไม่ raise)"""
+        """Invalid iat format does not raise an exception."""
         from core.token_blocklist import revoke_all_user_tokens, is_user_token_revoked
         revoke_all_user_tokens(user_id=42, ttl_seconds=3600)
-        # iat=None หรือ string
-        assert is_user_token_revoked(42, 0) in (True, False)  # ไม่ raise
+        # Edge case iat values (e.g. 0 or non-standard)
+        assert is_user_token_revoked(42, 0) in (True, False)  # Should not raise
 
 
-# ============================================================
-# HEALTH
-# ============================================================
+# Health check tests
 
 class TestHealth:
 
@@ -147,14 +139,12 @@ class TestHealth:
         assert is_healthy() is True
 
 
-# ============================================================
-# INTEGRATION — revoke + check cycle
-# ============================================================
+# Integration: revoke and check cycle
 
 class TestRevokeIntegration:
 
     def test_full_cycle_jti(self):
-        """Flow จริง: login → logout → ใช้ token ไม่ได้"""
+        """Login, logout, and verify the token is rejected."""
         from core.token_blocklist import revoke_token, is_token_revoked
 
         jti = "test-jti-xyz"
@@ -164,7 +154,7 @@ class TestRevokeIntegration:
         assert is_token_revoked(jti) is True
 
     def test_full_cycle_user(self):
-        """Flow: change password → token เก่าใช้ไม่ได้"""
+        """Verify old tokens are invalidated after a password change."""
         from core.token_blocklist import revoke_all_user_tokens, is_user_token_revoked
 
         user_id = 123

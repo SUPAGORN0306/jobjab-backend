@@ -1,5 +1,5 @@
 """
-extensions.py — Centralized extension instances
+extensions.py: Centralized extension instances
 
 Prevents circular imports, single init point, easy to mock in tests.
 """
@@ -11,16 +11,16 @@ from flask_sqlalchemy import SQLAlchemy
 from flask_caching import Cache
 from flask_wtf.csrf import CSRFProtect
 
-# ---------- Database ----------
+# Database
 db = SQLAlchemy()
 cache = Cache()
 migrate = Migrate()
 
-# ---------- Auth ----------
+# Auth
 jwt = JWTManager()
 csrf = CSRFProtect()
 
-# ---------- Rate Limit ----------
+# Rate Limit
 limiter = Limiter(
     key_func=get_remote_address,
     default_limits=[],
@@ -28,7 +28,7 @@ limiter = Limiter(
 )
 
 
-# ---------- JWT Error Handlers ----------
+# JWT Error Handlers
 @jwt.unauthorized_loader
 def _missing_token(reason: str):
     from flask import jsonify

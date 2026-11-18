@@ -1,5 +1,5 @@
 """
-cookies.py — Cookie helpers for httpOnly auth tokens
+cookies.py: Cookie helpers for httpOnly auth tokens
 
 Strategy:
 - access_token  : httpOnly, 15 minutes
@@ -11,21 +11,19 @@ from flask import Response
 from core.config import settings
 
 
-# ---------- Cookie names ----------
+# Cookie names
 ACCESS_COOKIE = "access_token"
 REFRESH_COOKIE = "refresh_token"
 CSRF_COOKIE = "csrf_token"
 
 
-# ============================================================
-# INTERNAL HELPERS
-# ============================================================
+# Internal Helpers
 
 def _base_cookie_kwargs() -> dict:
     """
     Base cookie options:
     - dev  (secure=False) : SameSite=Lax
-    - prod (secure=True)  : SameSite=None (cross-site: Vercel → Render)
+    - prod (secure=True)  : SameSite=None (cross-site: Vercel to Render)
     """
     return {
         "secure": settings.cookie_secure,
@@ -35,12 +33,10 @@ def _base_cookie_kwargs() -> dict:
     }
 
 
-# ============================================================
-# PUBLIC API
-# ============================================================
+# Public API
 
 def set_access_cookie(response: Response, token: str) -> Response:
-    """Access token cookie — httpOnly, 15-minute lifetime."""
+    """Set httpOnly access token cookie with a 15-minute lifetime."""
     response.set_cookie(
         ACCESS_COOKIE,
         token,
@@ -53,8 +49,8 @@ def set_access_cookie(response: Response, token: str) -> Response:
 
 def set_refresh_cookie(response: Response, token: str) -> Response:
     """
-    Refresh token cookie — httpOnly, 7-day lifetime.
-    Path restricted to /api/auth → only sent for refresh/logout.
+    Set httpOnly refresh token cookie with a 7-day lifetime.
+    Path restricted to /api/auth so it is only sent for refresh and logout.
     """
     kwargs = _base_cookie_kwargs()
     kwargs["path"] = "/api/auth"
@@ -71,7 +67,7 @@ def set_refresh_cookie(response: Response, token: str) -> Response:
 
 def set_csrf_cookie(response: Response, token: str) -> Response:
     """
-    CSRF token cookie — readable by JS.
+    Set CSRF token cookie readable by JavaScript.
     Not httpOnly because frontend needs to read and send as header.
     """
     response.set_cookie(
@@ -88,8 +84,8 @@ def set_csrf_cookie(response: Response, token: str) -> Response:
 
 
 def clear_all_auth_cookies(response: Response) -> Response:
-    """Clear all auth cookies — used on logout."""
-    # path="/" — access + csrf
+    """Clear all auth cookies on logout."""
+    # Delete access and CSRF cookies at path="/"
     for name in (ACCESS_COOKIE, CSRF_COOKIE):
         response.delete_cookie(
             name,

@@ -1,4 +1,8 @@
-ตอนรันคือ ต้องเข้า venv environment ก่อน คำสั่งคือ source venv/bin/activate
-แล้วรัน เพื่อเข้า ใช้คำสั่ง python app.py ไม่ก็คำสั่ง flask run ก็จะแสดงหน้าเว็บออกมา
+Local development notes
 
-psql -h localhost -U postgres -d job_market
+Run the backend:
+  source venv/bin/activate
+  python app.py        (or: flask run)
+
+Connect to a local PostgreSQL database:
+  psql -h localhost -U postgres -d job_market

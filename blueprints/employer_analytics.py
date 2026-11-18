@@ -1,13 +1,13 @@
 """
-blueprints/employer_analytics.py — Employer analytics dashboard
+blueprints/employer_analytics.py: Employer analytics dashboard
 
 Routes:
-- GET /api/employer/analytics          — period-aware aggregate stats
-- GET /api/employer/analytics/export   — full CSV export data
-- GET /api/employer/analytics/widgets  — top matches / funnel / activity
+- GET /api/employer/analytics: period-aware aggregate stats
+- GET /api/employer/analytics/export: full CSV export data
+- GET /api/employer/analytics/widgets: top matches / funnel / activity
 
 Performance:
-- Cache per (employer_id, period) — TTL 180s (export 300s)
+- Cache per (employer_id, period): TTL 180s (export 300s)
 - Uses calculate_match_score_v2_prepared for batch scoring
 """
 from datetime import datetime
@@ -102,9 +102,7 @@ def _score_applicants_batch(applicants, db_session):
     return results
 
 
-# =============================================================================
-# /analytics
-# =============================================================================
+# Analytics summary endpoint
 
 @bp.route("/analytics", methods=["GET"])
 @require_auth
@@ -265,9 +263,7 @@ def get_employer_analytics():
                 "message": "Failed to load analytics"}}, 500
 
 
-# =============================================================================
-# /analytics/export
-# =============================================================================
+# Analytics export endpoint
 
 @bp.route("/analytics/export", methods=["GET"])
 @require_auth
@@ -412,9 +408,7 @@ def export_employer_analytics():
                 "message": "Failed to export analytics"}}, 500
 
 
-# =============================================================================
-# /analytics/widgets
-# =============================================================================
+# Analytics widgets endpoint
 
 @bp.route("/analytics/widgets", methods=["GET"])
 @require_auth

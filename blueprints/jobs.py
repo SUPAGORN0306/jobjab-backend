@@ -1,5 +1,5 @@
 """
-blueprints/jobs.py — Jobs routes
+blueprints/jobs.py: Jobs routes
 
 Routes:
 - GET /api/jobs
@@ -8,6 +8,7 @@ Routes:
 from sqlalchemy import text
 from flask import Blueprint, request
 
+from core.config import settings
 from core.extensions import db, cache
 from core.logging_config import get_logger
 from services.match_score import (
@@ -28,9 +29,7 @@ MATCH_SORT_HARD_CAP = 1000
 @bp.route("/jobs")
 def get_jobs():
     try:
-        # ═══════════════════════════════════════
-        # 1. PARSE PARAMS
-        # ═══════════════════════════════════════
+        # 1. Parse query parameters
         user_id = request.args.get("user_id", type=int)
 
         page = max(1, request.args.get("page", type=int, default=1))
@@ -52,9 +51,7 @@ def get_jobs():
         salary_max = request.args.get("salary_max", type=int)
         sort = (request.args.get("sort") or "newest").strip()
 
-        # ═══════════════════════════════════════
-        # 2. CACHE KEY
-        # ═══════════════════════════════════════
+        # 2. Check cache key
         cache_key = (
             f"jobs:u{user_id or 0}"
             f":q{q}"
@@ -70,9 +67,7 @@ def get_jobs():
         if cached is not None:
             return cached
 
-        # ═══════════════════════════════════════
-        # 3. WHERE CLAUSE
-        # ═══════════════════════════════════════
+        # 3. Build WHERE clause
         where_parts = ["(j.status = 'active' OR j.status IS NULL)"]
         params = {}
 
@@ -110,9 +105,7 @@ def get_jobs():
 
         where_sql = " AND ".join(where_parts) if where_parts else "1=1"
 
-        # ═══════════════════════════════════════
-        # 4. ORDER BY
-        # ═══════════════════════════════════════
+        # 4. Determine ORDER BY clause
         is_match_sort = (sort == "match" and user_id)
 
         order_by = {
@@ -122,17 +115,13 @@ def get_jobs():
             "match": "j.id",
         }.get(sort, "j.posted_date DESC NULLS LAST")
 
-        # ═══════════════════════════════════════
-        # 5. COUNT TOTAL (filtered)
-        # ═══════════════════════════════════════
+        # 5. Count total filtered rows
         total = db.session.execute(
             text(f"SELECT COUNT(*) FROM job_market_data j WHERE {where_sql}"),
             params
         ).scalar() or 0
 
-        # ═══════════════════════════════════════
-        # 6. FETCH PAGE
-        # ═══════════════════════════════════════
+        # 6. Fetch paginated jobs
         if is_match_sort:
             result = db.session.execute(text(f"""
                 SELECT
@@ -167,16 +156,14 @@ def get_jobs():
 
         rows = result.mappings().all()
 
-        # ═══════════════════════════════════════
-        # 7. MATCH SCORE + FILL NULLs
-        # ═══════════════════════════════════════
+        # 7. Fill null values and compute match scores
         user_data = None
         if user_id:
             user_data = prepare_user_data(
                 load_user_data_combined(user_id, db.session)
             )
 
-        # cached stats (median/mean/mode) — 1 hr TTL
+        # Cached stats (median, mean, mode) with a 1-hour TTL
         fill_stats = get_fill_stats()
 
         # forward-fill employment_type per (company_name, industry) group
@@ -187,7 +174,7 @@ def get_jobs():
             job_dict = dict(row)
             count = job_dict.get("applicant_count", 0)
 
-            # ── fill NULLs (ก่อน match score) ──
+            # Fill null values before computing match score
             group_key = (
                 job_dict.get("company_name"),
                 job_dict.get("industry"),
@@ -264,9 +251,7 @@ def get_jobs():
             )
             jobs_list = jobs_list[offset:offset + limit]
 
-        # ═══════════════════════════════════════
-        # 8. GLOBAL STATS
-        # ═══════════════════════════════════════
+        # 8. Global statistics
         total_companies = db.session.execute(
             text("SELECT COUNT(DISTINCT company_name) FROM job_market_data")
         ).scalar() or 0
@@ -279,9 +264,7 @@ def get_jobs():
             text("SELECT COUNT(*) FROM job_market_data")
         ).scalar() or 0
 
-        # ═══════════════════════════════════════
-        # 9. RESPONSE
-        # ═══════════════════════════════════════
+        # 9. Build and cache response
         total_pages = (total + limit - 1) // limit if total > 0 else 0
 
         response = {
@@ -312,7 +295,9 @@ def get_jobs():
 
 @bp.route("/_debug/cache")
 def debug_cache():
-    """Debug endpoint — view cache state."""
+    """Debug endpoint to inspect cache state (development only)."""
+    if not settings.is_development:
+        return {"error": {"code": "NOT_FOUND", "message": "Not found"}}, 404
     from core.extensions import cache
     keys = []
     if hasattr(cache.cache, '_cache'):
@@ -351,7 +336,7 @@ def get_job_detail(job_id):
 
         job_dict = serialize_row(job)
 
-        # ── fill NULLs (เหมือนใน list) ──
+        # Fill null values to match the list endpoint behavior
         fill_stats = get_fill_stats()
         job_dict, _ = apply_job_fills(
             job_dict, fill_stats, prev_employment_type=None,
@@ -394,6 +379,6 @@ def get_job_detail(job_id):
 
     except Exception as e:
         logger.error("get_job_detail_failed", error=str(e), exc_info=True)
-        db.session.rollback()          # ← เพิ่มบรรทัดนี้
+        db.session.rollback()
         return {"error": {"code": "INTERNAL_ERROR",
                 "message": "Something went wrong"}}, 500

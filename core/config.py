@@ -1,8 +1,8 @@
 """
-config.py — Type-safe configuration (pydantic-settings)
+config.py: Type-safe configuration (pydantic-settings)
 
 Benefits:
-- Fail-fast: if env is missing/malformed → app won't start
+- Fail-fast: if env is missing/malformed, the app won't start
 - Type-safe: IDE autocomplete works
 - Validated: DATABASE_URL, SUPABASE_URL checked automatically
 """
@@ -21,49 +21,46 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    # ---------- Core ----------
+    # Core
     ENV: Literal["development", "staging", "production"] = "development"
     FLASK_APP: str = "app.py"
     FLASK_DEBUG: int = 0
-    PORT: int = 5000                     # ← ⭐ เพิ่มบรรทัดนี้
+    PORT: int = 5000
 
-    # ---------- Database ----------
+    # Database
     DATABASE_URL: str
 
-    # ---------- Supabase ----------
+    # Supabase
     SUPABASE_URL: str
     SUPABASE_SERVICE_KEY: str
 
-    # ---------- JWT ----------
+    # JWT
     JWT_SECRET_KEY: str = Field(min_length=32)
     JWT_ACCESS_TOKEN_EXPIRES_MINUTES: int = 15
     JWT_REFRESH_TOKEN_EXPIRES_DAYS: int = 7
 
-    # ---------- CSRF ----------
+    # CSRF
     CSRF_TOKEN_EXPIRES_HOURS: int = 24
 
-    # ---------- Redis ----------
+    # Redis
     REDIS_URL: str = "memory://"
 
-    # ---------- CORS ----------
+    # CORS
     CORS_ORIGINS: str = "http://localhost:5173"
 
-    # ---------- Cookies ----------
+    # Cookies
     COOKIE_DOMAIN: str | None = None
     COOKIE_SECURE: int = 0
 
-    # ---------- Rate Limit ----------
+    # Rate Limit
     RATELIMIT_STORAGE_URI: str = ""
     RATELIMIT_ENABLED: int = 1
 
-    # ---------- Logging ----------
+    # Logging
     LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     LOG_FORMAT: Literal["console", "json"] = "console"
 
-    # ---------- Sentry ----------
-    SENTRY_DSN: str = ""
-
-    # ---------- Computed properties ----------
+    # Computed properties
     @property
     def is_production(self) -> bool:
         return self.ENV == "production"
@@ -84,7 +81,7 @@ class Settings(BaseSettings):
     def cookie_secure(self) -> bool:
         return bool(self.COOKIE_SECURE)
 
-    # ---------- Validators ----------
+    # Validators
     @field_validator("DATABASE_URL")
     @classmethod
     def _validate_db(cls, v: str) -> str:
@@ -106,7 +103,7 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    """Cache settings — read .env once."""
+    """Cache settings by reading .env once."""
     return Settings()  # type: ignore[call-arg]
 
 

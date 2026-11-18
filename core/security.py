@@ -1,5 +1,5 @@
 """
-security.py — Security utilities
+security.py: Security utilities
 
 - Password hashing (bcrypt cost 12)
 - Password rehash (auto when cost changes)
@@ -19,9 +19,7 @@ import re
 from urllib.parse import urlparse
 
 
-# ============================================================
-# PASSWORD HASHING (bcrypt cost 12)
-# ============================================================
+# Password Hashing (bcrypt cost 12)
 
 BCRYPT_ROUNDS = 12
 
@@ -64,9 +62,7 @@ def rehash_if_needed(plain: str, hashed: str) -> str | None:
     return None
 
 
-# ============================================================
-# AUTHORIZATION DECORATORS
-# ============================================================
+# Authorization Decorators
 
 def require_auth(fn: Callable) -> Callable:
     """Decorator: require valid JWT. Sets g.user_id + g.user_role."""
@@ -129,9 +125,7 @@ def require_owner(get_owner_id: Callable) -> Callable:
     return decorator
 
 
-# ============================================================
-# INPUT SANITIZATION
-# ============================================================
+# Input Sanitization
 
 ALLOWED_TAGS = ["b", "i", "u", "em", "strong", "p", "br", "ul", "ol", "li"]
 ALLOWED_ATTRS: dict = {}
@@ -157,9 +151,7 @@ def sanitize_text(text: str, max_length: int = 1000) -> str:
     return cleaned[:max_length]
 
 
-# ============================================================
-# VALIDATION HELPERS
-# ============================================================
+# Validation Helpers
 
 EMAIL_RE = re.compile(r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$")
 
@@ -182,7 +174,7 @@ def is_valid_password(password: str) -> tuple[bool, str]:
     return True, ""
 
 
-# ---------- Phone ----------
+# Phone
 PHONE_E164_RE = re.compile(r"^\+[1-9]\d{1,14}$")
 PHONE_TH_RE = re.compile(r"^0\d{8,9}$")
 
@@ -199,7 +191,7 @@ def is_valid_phone(phone: str) -> bool:
     return bool(PHONE_E164_RE.match(phone) or PHONE_TH_RE.match(phone))
 
 
-# ---------- URL (Supabase only) ----------
+# URL (Supabase only)
 def is_supabase_url(url: str) -> bool:
     """Validate URL is a real Supabase Storage URL (prevents SSRF)."""
     if not url:
@@ -217,7 +209,7 @@ def is_supabase_url(url: str) -> bool:
         return False
 
 
-# ---------- Filename safety ----------
+# Filename safety
 def is_safe_filename(filename: str) -> bool:
     """Validate filename (prevents path traversal)."""
     if not filename or len(filename) > 255:
@@ -230,7 +222,7 @@ def is_safe_filename(filename: str) -> bool:
     return True
 
 
-# ---------- File magic bytes ----------
+# File magic bytes
 MAGIC_BYTES = {
     b"%PDF": "pdf",
     b"\x89PNG": "png",

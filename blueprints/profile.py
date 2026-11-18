@@ -1,5 +1,5 @@
 """
-blueprints/profile.py — Candidate profile routes
+blueprints/profile.py: Candidate profile routes
 
 Routes:
 - GET /api/profile/<int:user_id>

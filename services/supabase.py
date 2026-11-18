@@ -1,5 +1,5 @@
 """
-services/supabase.py — Supabase Storage REST API helpers
+services/supabase.py: Supabase Storage REST API helpers
 
 Functions:
 - _sb_headers: build headers for REST API

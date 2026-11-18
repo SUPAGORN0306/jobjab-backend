@@ -1,5 +1,5 @@
 """
-blueprints/employer_jobs.py — Employer job management
+blueprints/employer_jobs.py: Employer job management
 
 Routes:
 - GET    /api/employer/jobs
@@ -10,12 +10,12 @@ Routes:
 - GET    /api/employer/jobs/<id>/applications (paginated)
 
 Auto-healing policy:
-- salary: int ≥ 0, max ≥ min
-- float → FLOOR
-- negative → treat as None → fill median
-- None/0/"" → fill median ของ column ตัวเอง
-- categorical: fill mode
-- job_title: no-only-digits, has-letter
+- salary: int >= 0, max >= min
+- float values use FLOOR
+- negative values are treated as None and filled with the column median
+- None, 0, or empty string values are filled with the column median
+- categorical fields are filled with mode
+- job_title: must contain letters and not be digits only
 """
 import math
 import re
@@ -32,9 +32,7 @@ from core.logging_config import get_logger
 bp = Blueprint("employer_jobs", __name__, url_prefix="/api/employer")
 logger = get_logger(__name__)
 
-# ============================================================
-# CONSTANTS
-# ============================================================
+# Constants
 ALLOWED_EMPLOYMENT_TYPES = {"Full-time", "Part-time", "Contract", "Internship"}
 ALLOWED_EXPERIENCE_LEVELS = {"Entry", "Mid", "Senior"}
 ALLOWED_COMPANY_SIZES = {"Small", "Mid", "Large"}
@@ -50,9 +48,7 @@ _JOB_TITLE_ALLOWED_RE = re.compile(r"^[\w\s\.\,\-\/&\(\)\+]+$", re.UNICODE)
 SALARY_HARD_MAX = 10_000_000_000
 
 
-# ═══════════════════════════════════════════════════════════════════
-# Helpers — Parse / Validate
-# ═══════════════════════════════════════════════════════════════════
+# Parsing and validation helpers
 def _parse_expires_at(raw):
     """Return (datetime|None, error_str|None)"""
     if not raw:
@@ -95,7 +91,7 @@ def _validate_job_title(raw: str):
 
 def _parse_salary_strict(raw, field_name="salary"):
     """
-    Strict parse (API side) — reject float, reject negative.
+    Strict parse (API side): rejects floats and negative values.
     Return (value|None, error|None)
 
     - None / "" / 0 → (None, None)  [→ auto-fill median later]
@@ -147,11 +143,9 @@ def _parse_team_size(raw):
     return val
 
 
-# ═══════════════════════════════════════════════════════════════════
-# Helpers — Stats
-# ═══════════════════════════════════════════════════════════════════
+# Statistics helpers
 def _get_median_salary(db_session, column):
-    """Median of salary_min or salary_max — return int (FLOOR)"""
+    """Return the floored integer median of salary_min or salary_max."""
     if column not in ("salary_min", "salary_max"):
         raise ValueError("invalid column")
     row = db_session.execute(text(f"""
@@ -186,9 +180,7 @@ def _get_mode(db_session, column, allowed: set, fallback: str):
     return row[0] if row else fallback
 
 
-# ═══════════════════════════════════════════════════════════════════
-# Helpers — Auto-healing
-# ═══════════════════════════════════════════════════════════════════
+# Auto-healing helpers
 def _sanitize_salary_pair(salary_min, salary_max, db_session):
     """
     Auto-heal salary pair (policy B):
@@ -261,9 +253,7 @@ def _fill_job_defaults(db_session, payload: dict) -> dict:
     return payload
 
 
-# ═══════════════════════════════════════════════════════════════════
-# GET /jobs
-# ═══════════════════════════════════════════════════════════════════
+# List employer jobs endpoint
 @bp.route("/jobs", methods=["GET"])
 @require_auth
 @require_role("employer")
@@ -321,9 +311,7 @@ def get_employer_jobs():
         return {"error": {"code": "INTERNAL_ERROR", "message": "Failed to load jobs"}}, 500
 
 
-# ═══════════════════════════════════════════════════════════════════
-# POST /jobs
-# ═══════════════════════════════════════════════════════════════════
+# Create employer job endpoint
 @bp.route("/jobs", methods=["POST"])
 @require_auth
 @require_role("employer")
@@ -377,7 +365,7 @@ def create_employer_job():
             return {"error": {"code": "INVALID_VISA_SPONSORSHIP",
                     "message": "Must be Yes or No"}}, 400
 
-        # Parse salary — strict
+        # Parse salary strictly
         salary_min, err = _parse_salary_strict(data.get("salary_min"), "salary_min")
         if err:
             return {"error": {"code": "INVALID_SALARY", "message": err}}, 400
@@ -411,7 +399,7 @@ def create_employer_job():
         if err:
             return {"error": {"code": "INVALID_EXPIRES_AT", "message": err}}, 400
 
-        # INSERT — int only
+        # Insert job record with integer salaries only
         result = db.session.execute(
             text("""
                 INSERT INTO job_market_data (
@@ -475,9 +463,7 @@ def create_employer_job():
                 "message": "Something went wrong"}}, 500
 
 
-# ═══════════════════════════════════════════════════════════════════
-# PUT /jobs/<id>
-# ═══════════════════════════════════════════════════════════════════
+# Update employer job endpoint
 @bp.route("/jobs/<int:job_id>", methods=["PUT"])
 @require_auth
 @require_role("employer")
@@ -629,9 +615,7 @@ def update_employer_job(job_id):
                 "message": "Something went wrong"}}, 500
 
 
-# ═══════════════════════════════════════════════════════════════════
-# DELETE /jobs/<id>
-# ═══════════════════════════════════════════════════════════════════
+# Delete employer job endpoint
 @bp.route("/jobs/<int:job_id>", methods=["DELETE"])
 @require_auth
 @require_role("employer")
@@ -677,9 +661,7 @@ def delete_employer_job(job_id):
                 "message": "Something went wrong"}}, 500
 
 
-# ═══════════════════════════════════════════════════════════════════
-# PATCH /jobs/<id>/status
-# ═══════════════════════════════════════════════════════════════════
+# Update job status endpoint
 @bp.route("/jobs/<int:job_id>/status", methods=["PATCH"])
 @require_auth
 @require_role("employer")
@@ -730,9 +712,7 @@ def update_job_status(job_id):
                 "message": "Something went wrong"}}, 500
 
 
-# ═══════════════════════════════════════════════════════════════════
-# GET /jobs/<id>/applications
-# ═══════════════════════════════════════════════════════════════════
+# List applications for a job endpoint
 @bp.route("/jobs/<int:job_id>/applications", methods=["GET"])
 @require_auth
 @require_role("employer")

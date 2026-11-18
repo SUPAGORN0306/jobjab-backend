@@ -1,10 +1,10 @@
 """
-services/serializers.py — Serializers and formatters
+services/serializers.py: Serializers and formatters
 
 Functions:
 - format_salary: format salary range (USD)
 - get_company_initial: first letter of company name
-- serialize_row: convert Row → JSON-safe dict
+- serialize_row: convert Row to JSON-safe dict
 """
 from decimal import Decimal
 from uuid import UUID
@@ -46,12 +46,12 @@ def get_company_initial(company_name):
 
 def serialize_row(row):
     """
-    Convert DB row → JSON-safe dict.
+    Convert DB row to JSON-safe dict.
 
     Handles:
-    - datetime / date / time → isoformat string
-    - Decimal → float
-    - UUID → str
+    - datetime / date / time to isoformat string
+    - Decimal to float
+    - UUID to str
     """
     result = dict(row)
     for key, value in result.items():
@@ -71,16 +71,16 @@ def apply_job_fills(job_dict, stats, prev_employment_type=None):
     Fill NULL fields in-place using cached stats + forward-fill.
 
     Rules:
-    - employment_type  → prev (ffill) → stats mode
-    - team_size        → mean
-    - salary_min       → median
-    - salary_max       → median
-    - experience_level → mode
+    - employment_type  : prev (ffill) then stats mode
+    - team_size        : mean
+    - salary_min       : median
+    - salary_max       : median
+    - experience_level : mode
     """
     if not stats:
         return job_dict, prev_employment_type
 
-    # ── numeric ──
+    # Numeric fields
     if not job_dict.get("salary_min"):
         job_dict["salary_min"] = stats.get("salary_min")
     if not job_dict.get("salary_max"):
@@ -88,11 +88,11 @@ def apply_job_fills(job_dict, stats, prev_employment_type=None):
     if not job_dict.get("team_size"):
         job_dict["team_size"] = stats.get("team_size")
 
-    # ── categorical ──
+    # Categorical fields
     if not job_dict.get("experience_level"):
         job_dict["experience_level"] = stats.get("experience_level_mode")
 
-    # ── forward fill: employment_type ──
+    # Forward fill for employment_type
     if not job_dict.get("employment_type"):
         job_dict["employment_type"] = (
             prev_employment_type

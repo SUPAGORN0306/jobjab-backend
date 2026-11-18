@@ -1,17 +1,17 @@
 """
-services/job_fill_stats.py — Fill-NULL stats for job fields
+services/job_fill_stats.py: Fill-NULL stats for job fields
 
 Provides cached aggregate stats used to fill NULL values in job
 responses without mutating the DB.
 
 Fill rules:
-- employment_type  → forward fill (per company_name+industry), fallback = mode
-- team_size        → mean
-- salary_min       → median
-- salary_max       → median
-- experience_level → mode
+- employment_type  : forward fill (per company_name+industry), fallback = mode
+- team_size        : mean
+- salary_min       : median
+- salary_max       : median
+- experience_level : mode
 
-If the DB has no data (all NULL) → use hardcoded defaults so that
+If the DB has no data (all NULL), use hardcoded defaults so that
 responses NEVER contain None for these fields.
 
 Cache TTL: 1 hour
@@ -26,7 +26,7 @@ logger = get_logger(__name__)
 _STATS_KEY = "job:fill_stats:v1"
 _STATS_TTL = 3600  # 1 hour
 
-# ── fallback defaults (ใช้เมื่อ DB ไม่มีข้อมูลจริง) ──
+# Fallback defaults used when the database has no data
 _DEFAULT_SALARY_MIN = 30000
 _DEFAULT_SALARY_MAX = 60000
 _DEFAULT_TEAM_SIZE  = 10
@@ -61,7 +61,7 @@ def get_fill_stats():
 
     try:
         with db.engine.connect() as conn:
-            # ── median salary_min/max + mean team_size ──
+            # Median salary_min/max and mean team_size
             row = conn.execute(text("""
                 SELECT
                     PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY salary_min) AS med_min,
@@ -81,7 +81,7 @@ def get_fill_stats():
                 if row["mean_team"] is not None:
                     stats["team_size"] = int(round(row["mean_team"]))
 
-            # ── mode: experience_level ──
+            # Mode for experience_level
             exp_mode = conn.execute(text("""
                 SELECT experience_level
                 FROM job_market_data
@@ -94,7 +94,7 @@ def get_fill_stats():
             if exp_mode:
                 stats["experience_level_mode"] = exp_mode
 
-            # ── mode: employment_type (fallback for forward fill) ──
+            # Mode for employment_type (fallback for forward fill)
             emp_mode = conn.execute(text("""
                 SELECT employment_type
                 FROM job_market_data
