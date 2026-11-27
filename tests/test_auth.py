@@ -207,6 +207,7 @@ class TestAuthCoverage:
                     "f": "No Role",
                 },
             )
+            result.close()
             db.session.commit()
 
         response = client.post("/api/auth/login", json={
@@ -453,7 +454,7 @@ class TestLogoutRefreshEdge:
 
     def test_get_user_roles_empty(self, client, app):
         """_get_user_roles returns an empty list when user has no roles."""
-        from auth import _get_user_roles
+        from blueprints.auth import _get_user_roles
 
         with app.app_context():
             # User 99999 does not exist
